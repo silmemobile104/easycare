@@ -1284,8 +1284,21 @@ document.addEventListener('DOMContentLoaded', () => {
     if (btnAddHqSettlement) {
         btnAddHqSettlement.addEventListener('click', (e) => {
             e.preventDefault();
-            showAddHqSettlementModal();
+            showAddHqSettlementModal('โอนเงินเข้าบัญชี');
         });
+    }
+
+    const btnAddHqSettlementCash = document.getElementById('btnAddHqSettlementCash');
+    if (btnAddHqSettlementCash) {
+        btnAddHqSettlementCash.addEventListener('click', (e) => {
+            e.preventDefault();
+            showAddHqSettlementModal('เงินสด');
+        });
+    }
+
+    const hqSettlementChannelFilter = document.getElementById('hqSettlementChannelFilter');
+    if (hqSettlementChannelFilter) {
+        hqSettlementChannelFilter.addEventListener('change', () => fetchHqSettlementData(true));
     }
 
     const btnExportHqSettlementExcel = document.getElementById('btnExportHqSettlementExcel');
@@ -1401,9 +1414,11 @@ document.addEventListener('DOMContentLoaded', () => {
         hqSettlementResetBtn.addEventListener('click', (e) => {
             e.preventDefault();
             const sInput = document.getElementById('hqSettlementSearchInput');
+            const sChannel = document.getElementById('hqSettlementChannelFilter');
             const sDate = document.getElementById('hqSettlementStartDate');
             const eDate = document.getElementById('hqSettlementEndDate');
             if (sInput) sInput.value = '';
+            if (sChannel) sChannel.value = 'all';
             if (sDate) sDate.value = '';
             if (eDate) eDate.value = '';
 
@@ -1464,6 +1479,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const loanStatusFilter = document.getElementById('loanStatusFilter');
     if (loanStatusFilter) {
         loanStatusFilter.addEventListener('change', () => fetchLoanData(true));
+    }
+
+    const loanChannelFilter = document.getElementById('loanChannelFilter');
+    if (loanChannelFilter) {
+        loanChannelFilter.addEventListener('change', () => fetchLoanData(true));
     }
 
     const loanStartDate = document.getElementById('loanStartDate');
@@ -1548,10 +1568,12 @@ document.addEventListener('DOMContentLoaded', () => {
             e.preventDefault();
             const sInput = document.getElementById('loanSearchInput');
             const sStatus = document.getElementById('loanStatusFilter');
+            const sChannel = document.getElementById('loanChannelFilter');
             const sDate = document.getElementById('loanStartDate');
             const eDate = document.getElementById('loanEndDate');
             if (sInput) sInput.value = '';
             if (sStatus) sStatus.value = 'all';
+            if (sChannel) sChannel.value = 'all';
             if (sDate) sDate.value = '';
             if (eDate) eDate.value = '';
 
@@ -3599,16 +3621,23 @@ document.addEventListener('DOMContentLoaded', () => {
             const start = (document.getElementById('hqSettlementStartDate') || {}).value || '';
             const end = (document.getElementById('hqSettlementEndDate') || {}).value || '';
             const search = (document.getElementById('hqSettlementSearchInput') || {}).value || '';
+            const channel = (document.getElementById('hqSettlementChannelFilter') || {}).value || 'all';
 
             const params = new URLSearchParams();
             if (start) params.set('startDate', start);
             if (end) params.set('endDate', end);
             if (search) params.set('search', search);
+            if (channel && channel !== 'all') params.set('channel', channel);
 
             const qs = params.toString() ? `?${params.toString()}` : '';
 
+            const sumParams = new URLSearchParams();
+            if (start) sumParams.set('startDate', start);
+            if (end) sumParams.set('endDate', end);
+            const sumQs = sumParams.toString() ? `?${sumParams.toString()}` : '';
+
             const [resSum, resList] = await Promise.all([
-                fetch(`/api/finance/hq-settlement/summary${qs}`),
+                fetch(`/api/finance/hq-settlement/summary${sumQs}`),
                 fetch(`/api/finance/hq-settlement${qs}`)
             ]);
 
@@ -3629,6 +3658,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const totalProfitSubEl = document.getElementById('hqTotalNetProfitSubtitle');
                 const totalRecEl = document.getElementById('hqTotalReceivedDisplay');
                 const totalRecSubEl = document.getElementById('hqTotalReceivedSubtitle');
+                const recChannelBreakdownEl = document.getElementById('hqReceivedChannelBreakdown');
                 const remBalEl = document.getElementById('hqRemainingBalanceDisplay');
                 const remBalSubEl = document.getElementById('hqRemainingBalanceSubtitle');
                 const ratioEl = document.getElementById('hqSettlementRatioDisplay');
@@ -3660,8 +3690,16 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (loanRepaidReceived > 0) {
                         totalRecSubEl.textContent = `สนง.ใหญ่ ${formatNumber(hqReceived)} ฿ + คืนเงินยืม ${formatNumber(loanRepaidReceived)} ฿`;
                     } else {
-                        totalRecSubEl.textContent = 'โอนเข้าบัญชีสำเร็จ';
+                        totalRecSubEl.textContent = 'รับชำระสำเร็จแล้ว';
                     }
+                }
+                if (recChannelBreakdownEl) {
+                    const recCash = Number(sumData.receivedCash || 0);
+                    const recTransfer = Number(sumData.receivedTransfer || 0);
+                    recChannelBreakdownEl.innerHTML = `
+                        <span class="finance-channel-pill-cash">💵 เงินสด ${formatNumber(recCash)} ฿</span>
+                        <span class="finance-channel-pill-transfer">🏦 โอนเงิน ${formatNumber(recTransfer)} ฿</span>
+                    `;
                 }
                 if (remBalEl) remBalEl.textContent = formatNumber(remaining) + ' ฿';
                 if (remBalSubEl) {
@@ -3722,17 +3760,16 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     window.showHqNetProfitBreakdownModal = async function() {
+        const start = (document.getElementById('hqSettlementStartDate') || {}).value || '';
+        const end = (document.getElementById('hqSettlementEndDate') || {}).value || '';
+
         let sum = latestHqSummary;
-        if (!sum) {
+        if (!sum || sum.hqCashCount === undefined || sum.startDate !== (start || null) || sum.endDate !== (end || null)) {
             try {
                 showLoader('กำลังโหลดรายละเอียดที่มากำไรสุทธิสะสม...');
-                const start = (document.getElementById('hqSettlementStartDate') || {}).value || '';
-                const end = (document.getElementById('hqSettlementEndDate') || {}).value || '';
-                const search = (document.getElementById('hqSettlementSearchInput') || {}).value || '';
                 const params = new URLSearchParams();
                 if (start) params.set('startDate', start);
                 if (end) params.set('endDate', end);
-                if (search) params.set('search', search);
                 const qs = params.toString() ? `?${params.toString()}` : '';
 
                 const res = await fetch(`/api/finance/hq-settlement/summary${qs}`);
@@ -3753,6 +3790,19 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
+        let dateFilterLabel = 'ทั้งหมด (All Time)';
+        if (start && end) {
+            const sFmt = new Date(start).toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' });
+            const eFmt = new Date(end).toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' });
+            dateFilterLabel = `${sFmt} - ${eFmt}`;
+        } else if (start) {
+            const sFmt = new Date(start).toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' });
+            dateFilterLabel = `ตั้งแต่ ${sFmt}`;
+        } else if (end) {
+            const eFmt = new Date(end).toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' });
+            dateFilterLabel = `ถึง ${eFmt}`;
+        }
+
         const totalIncome = Number(sum.totalIncome || 0);
         const totalIncomeCount = Number(sum.totalIncomeCount || 0);
         const unpaidFinance = Number(sum.unpaidFinance || 0);
@@ -3766,8 +3816,24 @@ document.addEventListener('DOMContentLoaded', () => {
         const totalNetProfit = Number(sum.totalNetProfit !== undefined ? sum.totalNetProfit : Math.max(0, totalIncome - totalDeductions));
 
         const hqReceived = Number(sum.hqReceived || 0);
+        const hqCashReceived = Number(sum.hqCashReceived || 0);
+        const hqCashCount = Number(sum.hqCashCount || 0);
+        const hqTransferReceived = Number(sum.hqTransferReceived !== undefined ? sum.hqTransferReceived : Math.max(0, hqReceived - hqCashReceived));
+        const hqTransferCount = Number(sum.hqTransferCount || 0);
         const rawHqRemainingBalance = Number(sum.rawHqRemainingBalance !== undefined ? sum.rawHqRemainingBalance : Math.max(0, totalNetProfit - hqReceived));
         const settlementPct = totalNetProfit > 0 ? Math.min(100, Math.round((hqReceived / totalNetProfit) * 100)) : 0;
+
+        const loanRepaidReceived = Number(sum.loanRepaidReceived || 0);
+        const loanRepaidCash = Number(sum.loanRepaidCash || 0);
+        const loanRepaidCashCount = Number(sum.loanRepaidCashCount || 0);
+        const loanRepaidTransfer = Number(sum.loanRepaidTransfer || 0);
+        const loanRepaidTransferCount = Number(sum.loanRepaidTransferCount || 0);
+        const loanRemainingAmount = Number(sum.loanRemainingAmount || 0);
+        const totalReceivedAll = Number(sum.totalReceived !== undefined ? sum.totalReceived : (hqReceived + loanRepaidReceived));
+        const receivedCashAll = Number(sum.receivedCash !== undefined ? sum.receivedCash : (hqCashReceived + loanRepaidCash));
+        const receivedTransferAll = Number(sum.receivedTransfer !== undefined ? sum.receivedTransfer : (hqTransferReceived + loanRepaidTransfer));
+        const remainingBalanceAll = Number(sum.remainingBalance !== undefined ? sum.remainingBalance : (rawHqRemainingBalance + loanRemainingAmount));
+        const hasLoanActivity = loanRepaidReceived > 0 || loanRemainingAmount > 0;
 
         await Swal.fire({
             width: 640,
@@ -3777,21 +3843,26 @@ document.addEventListener('DOMContentLoaded', () => {
             html: `
                 <div style="text-align: left; font-family: var(--font-family, sans-serif); color: #1e293b;">
                     <!-- Header -->
-                    <div style="display: flex; align-items: center; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid #f1f5f9; margin-bottom: 16px;">
-                        <div style="width: 44px; height: 44px; border-radius: 12px; background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: #ffffff; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.28); flex-shrink: 0;">
-                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <line x1="12" y1="1" x2="12" y2="23"></line>
-                                <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
-                            </svg>
-                        </div>
-                        <div>
-                            <div style="font-size: 1.15rem; font-weight: 800; color: #0f172a; line-height: 1.3;">
-                                ที่มาของกำไรสุทธิสะสมทั้งหมด
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid #f1f5f9; margin-bottom: 16px; flex-wrap: wrap;">
+                        <div style="display: flex; align-items: center; gap: 12px;">
+                            <div style="width: 44px; height: 44px; border-radius: 12px; background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: #ffffff; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.28); flex-shrink: 0;">
+                                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <line x1="12" y1="1" x2="12" y2="23"></line>
+                                    <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+                                </svg>
                             </div>
-                            <div style="font-size: 0.78rem; color: #64748b; margin-top: 2px;">
-                                รายละเอียดฐานยอดรับชำระหนี้สะสมที่สำนักงานใหญ่ (Silmin) ต้องชำระให้สาขา
+                            <div>
+                                <div style="font-size: 1.15rem; font-weight: 800; color: #0f172a; line-height: 1.3;">
+                                    ที่มาของกำไรสุทธิสะสมทั้งหมด
+                                </div>
+                                <div style="font-size: 0.78rem; color: #64748b; margin-top: 2px;">
+                                    รายละเอียดฐานยอดรับชำระหนี้สะสมที่สำนักงานใหญ่ (Silmin) ต้องชำระให้สาขา
+                                </div>
                             </div>
                         </div>
+                        <span style="font-size: 0.74rem; color: #047857; background: #d1fae5; border: 1px solid #a7f3d0; padding: 4px 10px; border-radius: 20px; font-weight: 700; white-space: nowrap;">
+                            📅 ${dateFilterLabel}
+                        </span>
                     </div>
 
                     <!-- 1. รายรับรวมตามสัญญา/ธุรกรรม (Inflow Base) -->
@@ -3846,15 +3917,15 @@ document.addEventListener('DOMContentLoaded', () => {
                             </div>
                         </div>
 
-                        <!-- 2.2 ยอดไฟแนนซ์ที่รับเป็นเงินสดแล้ว -->
+                        <!-- 2.2 ยอดไฟแนนซ์ที่รับเข้า Easy.Care โดยตรง -->
                         <div style="display: flex; align-items: flex-start; justify-content: space-between; padding: 8px 10px; background: #ffffff; border-radius: 8px; margin-bottom: 6px; border: 1px solid #ffe4e6;">
                             <div>
                                 <div style="font-size: 0.82rem; font-weight: 700; color: #1e293b; display: flex; align-items: center; gap: 6px;">
-                                    <span>💵 ยอดไฟแนนซ์ที่รับเป็นเงินสด (เข้า EasyCare Cash)</span>
+                                    <span>🏦 ยอดไฟแนนซ์ที่รับเข้า Easy.Care โดยตรง</span>
                                     <span style="font-size: 0.68rem; color: #be123c; background: #ffe4e6; padding: 1px 6px; border-radius: 4px; font-weight: 500;">${cashFinanceCount} รายการ</span>
                                 </div>
                                 <div style="font-size: 0.72rem; color: #64748b; margin-top: 2px;">
-                                    รายการรับเงินสดเข้ากองทุนสาขา Easy.Care แล้ว (ไม่ผ่าน สนง.ใหญ่)
+                                    รายการไฟแนนซ์ที่โอนเข้าบัญชี Easy.Care โดยตรงแล้ว (ไม่ผ่าน สนง.ใหญ่)
                                 </div>
                             </div>
                             <div style="text-align: right; white-space: nowrap; margin-left: 10px;">
@@ -3904,34 +3975,74 @@ document.addEventListener('DOMContentLoaded', () => {
                         </div>
                     </div>
 
-                    <!-- 4. สถานะการชำระเงินโอนปัจจุบัน (Settlement Progress) -->
+                    <!-- 4. สถานะการรับชำระหนี้ปัจจุบัน (Settlement Progress) -->
                     <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 14px; margin-bottom: 12px;">
                         <div style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 6px;">
                             🏢 สถานะการรับชำระหนี้จาก สนง.ใหญ่ Silmin:
                         </div>
                         <div style="display: flex; align-items: center; justify-content: space-between; font-size: 0.78rem; color: #0d9488; margin-bottom: 4px;">
-                            <span>ยอดที่ สนง.ใหญ่ โอนชำระแล้ว</span>
+                            <span>ยอดที่ สนง.ใหญ่ ชำระแล้ว (${hqCashCount + hqTransferCount} รายการ)</span>
                             <span style="font-family: monospace, var(--font-family); font-weight: 700;">+${formatNumber(hqReceived)} ฿ (${settlementPct}%)</span>
                         </div>
-                        <div style="display: flex; align-items: center; justify-content: space-between; font-size: 0.78rem; color: #e11d48; margin-bottom: 4px;">
-                            <span>ยอดหนี้คงค้างรอโอน (Silmin)</span>
+                        <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; font-size: 0.72rem; font-weight: 600;">
+                            <span class="finance-channel-pill-cash">💵 เงินสด: +${formatNumber(hqCashReceived)} ฿ (${hqCashCount})</span>
+                            <span class="finance-channel-pill-transfer">🏦 โอนเงิน/อื่นๆ: +${formatNumber(hqTransferReceived)} ฿ (${hqTransferCount})</span>
+                        </div>
+                        <div style="display: flex; align-items: center; justify-content: space-between; font-size: 0.78rem; color: #e11d48; margin-bottom: ${hasLoanActivity ? '8px' : '4px'};">
+                            <span>ยอดหนี้คงค้างรอชำระ (Silmin)</span>
                             <span style="font-family: monospace, var(--font-family); font-weight: 700;">${formatNumber(rawHqRemainingBalance)} ฿</span>
                         </div>
+                        ${hasLoanActivity ? `
+                        <div style="padding-top: 8px; border-top: 1px dashed #cbd5e1; margin-top: 4px;">
+                            <div style="font-size: 0.75rem; font-weight: 700; color: #4338ca; margin-bottom: 5px;">
+                                📥 ส่วนเชื่อมต่อจากระบบให้ยืมเงิน (ตรงกับการ์ดหน้าหลัก):
+                            </div>
+                            ${loanRepaidReceived > 0 ? `
+                            <div style="display: flex; align-items: center; justify-content: space-between; font-size: 0.76rem; color: #059669; margin-bottom: 3px;">
+                                <span>รับชำระคืนเงินยืม (${loanRepaidCashCount + loanRepaidTransferCount} รายการ)</span>
+                                <span style="font-family: monospace, var(--font-family); font-weight: 700;">+${formatNumber(loanRepaidReceived)} ฿</span>
+                            </div>
+                            <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; font-size: 0.7rem; font-weight: 600;">
+                                <span class="finance-channel-pill-cash">💵 เงินสด: +${formatNumber(loanRepaidCash)} ฿ (${loanRepaidCashCount})</span>
+                                <span class="finance-channel-pill-transfer">🏦 โอนเงิน/อื่นๆ: +${formatNumber(loanRepaidTransfer)} ฿ (${loanRepaidTransferCount})</span>
+                            </div>
+                            ` : ''}
+                            ${loanRemainingAmount > 0 ? `
+                            <div style="display: flex; align-items: center; justify-content: space-between; font-size: 0.76rem; color: #e11d48; margin-bottom: 6px;">
+                                <span>บวก ยอดหนี้เงินยืมคงค้างรอคืน</span>
+                                <span style="font-family: monospace, var(--font-family); font-weight: 700;">+${formatNumber(loanRemainingAmount)} ฿</span>
+                            </div>
+                            ` : ''}
+                            <div style="padding-top: 6px; border-top: 1px solid #e2e8f0; display: flex; flex-direction: column; gap: 3px; font-size: 0.78rem;">
+                                <div style="display: flex; justify-content: space-between; color: #0d9488; font-weight: 700;">
+                                    <span>รวมยอดเงินที่ได้รับแล้วทั้งหมด (💵 ${formatNumber(receivedCashAll)} | 🏦 ${formatNumber(receivedTransferAll)})</span>
+                                    <span style="font-family: monospace, var(--font-family);">${formatNumber(totalReceivedAll)} ฿</span>
+                                </div>
+                                <div style="display: flex; justify-content: space-between; color: #be123c; font-weight: 800;">
+                                    <span>รวมยอดหนี้คงค้างสุทธิ (Silmin + เงินยืม)</span>
+                                    <span style="font-family: monospace, var(--font-family);">${formatNumber(remainingBalanceAll)} ฿</span>
+                                </div>
+                            </div>
+                        </div>
+                        ` : ''}
                     </div>
 
                     <!-- Note -->
                     <div style="font-size: 0.72rem; color: #94a3b8; line-height: 1.35; margin-bottom: 14px; background: #fafafa; padding: 6px 10px; border-radius: 6px; border: 1px dashed #e2e8f0;">
-                        💡 <b>หมายเหตุทางบัญชี:</b> ในส่วนรับชำระหนี้ คำนวณตามเกณฑ์เงินสดรับจริงของสำนักงานใหญ่ โดยไม่หักรายจ่ายเคลม/บริหารออก เพื่อใช้เป็นฐานยอดเงินที่ สนง.ใหญ่ ต้องโอนชำระคืนให้แก่สาขา
+                        💡 <b>หมายเหตุทางบัญชี:</b> ในส่วนรับชำระหนี้ คำนวณตามเกณฑ์เงินสดรับจริงของสำนักงานใหญ่ โดยไม่หักรายจ่ายเคลม/บริหารออก เพื่อใช้เป็นฐานยอดเงินที่ สนง.ใหญ่ ต้องโอน/ชำระคืนให้แก่สาขา
                     </div>
 
                     <!-- Actions / Quick Links -->
                     <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
-                        <div style="display: flex; gap: 6px;">
+                        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
                             <button type="button" onclick="if (typeof setFinanceTab === 'function') setFinanceTab('profitStatement'); else { const b = document.getElementById('financeTabProfitStatement'); if (b) b.click(); } Swal.close();" style="height: 32px; padding: 0 10px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.74rem; font-weight: 600; color: #334155; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
                                 📊 ดูกำไรขาดทุน (P&L)
                             </button>
-                            <button type="button" onclick="document.getElementById('btnAddHqSettlement').click(); Swal.close();" style="height: 32px; padding: 0 10px; background: #f0fdf4; border: 1px solid #86efac; border-radius: 6px; font-size: 0.74rem; font-weight: 600; color: #047857; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
-                                ➕ บันทึกรับเงินโอน
+                            <button type="button" onclick="document.getElementById('btnAddHqSettlementCash').click(); Swal.close();" style="height: 32px; padding: 0 10px; background: #dcfce7; border: 1px solid #86efac; border-radius: 6px; font-size: 0.74rem; font-weight: 600; color: #15803d; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
+                                💵 รับชำระเงินสด
+                            </button>
+                            <button type="button" onclick="document.getElementById('btnAddHqSettlement').click(); Swal.close();" style="height: 32px; padding: 0 10px; background: #e0f2fe; border: 1px solid #7dd3fc; border-radius: 6px; font-size: 0.74rem; font-weight: 600; color: #0369a1; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
+                                🏦 บันทึกรับเงินโอน
                             </button>
                         </div>
                         <button type="button" onclick="Swal.close();" style="height: 32px; padding: 0 16px; background: #0f172a; color: #ffffff; border: none; border-radius: 6px; font-size: 0.76rem; font-weight: 600; cursor: pointer;">
@@ -3950,6 +4061,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const emptyState = document.getElementById('hqSettlementEmptyState');
         const countEl = document.getElementById('hqSettlementCount');
         const filteredTotalEl = document.getElementById('hqSettlementFilteredTotal');
+        const filteredBreakdownEl = document.getElementById('hqSettlementFilteredBreakdown');
         const footTotalEl = document.getElementById('hqSettlementFootTotal');
 
         if (countEl) countEl.textContent = items.length;
@@ -3960,13 +4072,22 @@ document.addEventListener('DOMContentLoaded', () => {
             if (emptyState) emptyState.style.display = 'block';
             if (tfoot) tfoot.style.display = 'none';
             if (filteredTotalEl) filteredTotalEl.textContent = '0 ฿';
+            if (filteredBreakdownEl) filteredBreakdownEl.innerHTML = '';
             return;
         }
         if (emptyState) emptyState.style.display = 'none';
         if (tfoot) tfoot.style.display = 'table-footer-group';
 
         const displayedTotal = items.reduce((acc, it) => acc + (it.amount || 0), 0);
+        const displayedCash = items.filter(it => it.channel === 'เงินสด').reduce((acc, it) => acc + (it.amount || 0), 0);
+        const displayedTransfer = displayedTotal - displayedCash;
         if (filteredTotalEl) filteredTotalEl.textContent = formatNumber(displayedTotal) + ' ฿';
+        if (filteredBreakdownEl) {
+            filteredBreakdownEl.innerHTML = `
+                <span class="finance-channel-pill-cash">💵 เงินสด ${formatNumber(displayedCash)} ฿</span>
+                <span class="finance-channel-pill-transfer">🏦 โอนเงิน ${formatNumber(displayedTransfer)} ฿</span>
+            `;
+        }
         if (footTotalEl) footTotalEl.textContent = formatNumber(displayedTotal) + ' ฿';
 
         items.forEach((item, idx) => {
@@ -3986,21 +4107,34 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             // Channel badge styling
+            const isCashChannel = item.channel === 'เงินสด';
             let channelBadge = `<span style="display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 6px; font-size: 0.76rem; font-weight: 600; background: #f1f5f9; color: #475569;">${escapeHtml(item.channel || 'โอนเงิน')}</span>`;
             if (isLoanRepay) {
-                channelBadge = `<span style="display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 6px; font-size: 0.76rem; font-weight: 600; background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0;"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg> คืนเงินยืม</span>`;
+                const subChPill = isCashChannel
+                    ? `<span style="display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: 5px; font-size: 0.7rem; font-weight: 700; background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0;">💵 เงินสด</span>`
+                    : `<span style="display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: 5px; font-size: 0.7rem; font-weight: 700; background: #e0f2fe; color: #0284c7; border: 1px solid #bae6fd;">🏦 ${escapeHtml(item.channel || 'โอนเงิน')}</span>`;
+                channelBadge = `<div style="display: inline-flex; flex-direction: column; align-items: center; gap: 3px;">
+                    <span style="display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 6px; font-size: 0.72rem; font-weight: 600; background: #eef2ff; color: #4338ca; border: 1px solid #c7d2fe;">คืนเงินยืม</span>
+                    ${subChPill}
+                </div>`;
             } else if (item.channel === 'โอนเงินเข้าบัญชี') {
                 channelBadge = `<span style="display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 6px; font-size: 0.76rem; font-weight: 600; background: #e0f2fe; color: #0284c7;"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg> โอนเงินเข้าบัญชี</span>`;
-            } else if (item.channel === 'เงินสด') {
-                channelBadge = `<span style="display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 6px; font-size: 0.76rem; font-weight: 600; background: #dcfce7; color: #15803d;"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"></rect><circle cx="12" cy="12" r="2"></circle></svg> เงินสด</span>`;
+            } else if (isCashChannel) {
+                channelBadge = `<span style="display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 6px; font-size: 0.76rem; font-weight: 700; background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0;"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"></rect><circle cx="12" cy="12" r="2"></circle></svg> เงินสด</span>`;
             } else if (item.channel === 'เช็คธนาคาร') {
                 channelBadge = `<span style="display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 6px; font-size: 0.76rem; font-weight: 600; background: #fef3c7; color: #b45309;">เช็คธนาคาร</span>`;
             }
 
-            // Bank Account styling
-            const bankHtml = (item.bankAccount && item.bankAccount !== '-') 
-                ? `<span style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.82rem; font-weight: 600; color: #334155; background: #f8fafc; border: 1px solid #e2e8f0; padding: 3px 9px; border-radius: 6px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#0d9488" stroke-width="2"><line x1="3" y1="21" x2="21" y2="21"></line><line x1="3" y1="10" x2="21" y2="10"></line><polyline points="5 6 12 3 19 6"></polyline></svg>${escapeHtml(item.bankAccount)}</span>`
-                : `<span style="color: #94a3b8; font-size: 0.85rem;">-</span>`;
+            // Bank Account / Cash Receiver styling
+            let bankHtml = `<span style="color: #94a3b8; font-size: 0.85rem;">-</span>`;
+            if (isCashChannel) {
+                const receiverName = (item.cashReceiver && item.cashReceiver !== '-')
+                    ? item.cashReceiver
+                    : ((item.bankAccount && item.bankAccount !== '-' && item.bankAccount !== 'รับเงินสด') ? item.bankAccount : 'รับเงินสด');
+                bankHtml = `<span style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.8rem; font-weight: 600; color: #15803d; background: #f0fdf4; border: 1px solid #bbf7d0; padding: 3px 9px; border-radius: 6px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#15803d" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>${escapeHtml(receiverName)}</span>`;
+            } else if (item.bankAccount && item.bankAccount !== '-') {
+                bankHtml = `<span style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.82rem; font-weight: 600; color: #334155; background: #f8fafc; border: 1px solid #e2e8f0; padding: 3px 9px; border-radius: 6px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#0d9488" stroke-width="2"><line x1="3" y1="21" x2="21" y2="21"></line><line x1="3" y1="10" x2="21" y2="10"></line><polyline points="5 6 12 3 19 6"></polyline></svg>${escapeHtml(item.bankAccount)}</span>`;
+            }
 
             // Remark & Title formatting
             let remarkHtml = '';
@@ -4024,7 +4158,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div style="display: flex; flex-direction: column; gap: 2px;">
                         <div style="display: flex; align-items: center; gap: 6px;">
                             <span style="display: inline-flex; align-items: center; gap: 3px; font-size: 0.72rem; font-weight: 600; background: #f1f5f9; color: #475569; padding: 1px 6px; border-radius: 4px;">🏢 สนง.ใหญ่</span>
-                            <span style="color: #1e293b; font-size: 0.86rem; font-weight: 500;">${escapeHtml(item.remark || 'เงินโอนจาก สนง.ใหญ่ SilminMobile')}</span>
+                            <span style="color: #1e293b; font-size: 0.86rem; font-weight: 500;">${escapeHtml(item.remark || (isCashChannel ? 'รับชำระเงินสดจาก สนง.ใหญ่ SilminMobile' : 'เงินโอนจาก สนง.ใหญ่ SilminMobile'))}</span>
                         </div>
                         ${item.refNumber && item.refNumber !== '-' ? `<div style="font-size: 0.74rem; color: #94a3b8;">อ้างอิง: ${escapeHtml(item.refNumber)}</div>` : ''}
                     </div>
@@ -4158,14 +4292,18 @@ document.addEventListener('DOMContentLoaded', () => {
         const itemDate = item.transferDate ? new Date(item.transferDate).toISOString().split('T')[0] : '';
         const itemAmount = item.amount || 0;
         const itemChannel = item.channel || 'โอนเงินเข้าบัญชี';
-        const itemBank = (item.bankAccount && item.bankAccount !== '-') ? item.bankAccount : '';
+        const isInitCash = itemChannel === 'เงินสด';
+        const itemBank = (item.bankAccount && item.bankAccount !== '-' && item.bankAccount !== 'รับเงินสด') ? item.bankAccount : '';
+        const itemCashReceiver = (item.cashReceiver && item.cashReceiver !== '-') ? item.cashReceiver : (isInitCash ? itemBank : '');
+        const itemAccountVal = isInitCash ? itemCashReceiver : itemBank;
         const itemRemark = item.remark || '';
+        const defaultStaffName = (typeof currentUser !== 'undefined' && currentUser && currentUser.staffName) ? currentUser.staffName : '';
         const urls = (item.evidenceUrls && item.evidenceUrls.length > 0) ? item.evidenceUrls : (item.evidenceUrl ? [item.evidenceUrl] : []);
         const existingSlipUrl = urls.length > 0 ? urls[0] : '';
         let slipAction = 'keep';
 
         const { value: formValues } = await Swal.fire({
-            width: 520,
+            width: 540,
             background: '#ffffff',
             showCloseButton: false,
             html: `
@@ -4180,27 +4318,37 @@ document.addEventListener('DOMContentLoaded', () => {
                                 </svg>
                             </div>
                             <div>
-                                <div style="font-size: 1.15rem; font-weight: 700; color: #0f172a; line-height: 1.25;">แก้ไขรายการรับเงินโอน</div>
+                                <div id="swalEditHqTitle" style="font-size: 1.15rem; font-weight: 700; color: #0f172a; line-height: 1.25;">${isInitCash ? 'แก้ไขรายการรับชำระเงินสด' : 'แก้ไขรายการรับชำระหนี้'}</div>
                                 <div style="font-size: 0.78rem; color: #64748b; margin-top: 2px;">ลูกหนี้ → Easy.Care</div>
                             </div>
                         </div>
                         <span style="font-size: 0.72rem; font-weight: 600; color: #0284c7; background: #e0f2fe; padding: 4px 10px; border-radius: 20px; letter-spacing: 0.2px;">แก้ไขข้อมูล</span>
                     </div>
 
+                    <!-- Mode Switcher: Cash vs Transfer -->
+                    <div class="finance-channel-segmented">
+                        <button type="button" id="swalEditHqModeCash" class="finance-channel-seg-btn ${isInitCash ? 'is-active-cash' : ''}">
+                            💵 ชำระด้วยเงินสด
+                        </button>
+                        <button type="button" id="swalEditHqModeTransfer" class="finance-channel-seg-btn ${!isInitCash ? 'is-active-transfer' : ''}">
+                            🏦 โอนเงินเข้าบัญชี
+                        </button>
+                    </div>
+
                     <!-- Row 1: Date & Amount -->
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px;">
                         <div>
-                            <label style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
+                            <label id="swalEditHqDateLabel" style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
                                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0d9488" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-                                วันที่โอนเงิน <span style="color: #ef4444;">*</span>
+                                <span>${isInitCash ? 'วันที่รับเงินสด' : 'วันที่โอนเงิน'}</span> <span style="color: #ef4444;">*</span>
                             </label>
                             <input type="date" id="swalEditHqDate" value="${itemDate}" style="width: 100%; height: 38px; padding: 0 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 0.86rem; color: #1e293b; outline: none; transition: all 0.2s ease; box-sizing: border-box; background: #ffffff;" onfocus="this.style.borderColor='#0284c7'; this.style.boxShadow='0 0 0 3px rgba(2, 132, 199, 0.12)';" onblur="this.style.borderColor='#cbd5e1'; this.style.boxShadow='none';">
                         </div>
 
                         <div>
-                            <label style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
+                            <label id="swalEditHqAmountLabel" style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
                                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0d9488" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
-                                ยอดเงินที่โอน (บาท) <span style="color: #ef4444;">*</span>
+                                <span>${isInitCash ? 'ยอดเงินสดที่รับ (บาท)' : 'ยอดเงินที่โอน (บาท)'}</span> <span style="color: #ef4444;">*</span>
                             </label>
                             <div style="position: relative;">
                                 <input type="number" id="swalEditHqAmount" value="${itemAmount}" placeholder="0.00" min="1" step="0.01" style="width: 100%; height: 38px; padding: 0 30px 0 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 0.92rem; font-weight: 700; color: #0d9488; outline: none; transition: all 0.2s ease; box-sizing: border-box; background: #ffffff;" onfocus="this.style.borderColor='#0284c7'; this.style.boxShadow='0 0 0 3px rgba(2, 132, 199, 0.12)';" onblur="this.style.borderColor='#cbd5e1'; this.style.boxShadow='none';">
@@ -4211,29 +4359,29 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     <!-- Live Amount Formatted Text -->
                     <div id="swalEditHqAmountPreviewText" style="text-align: right; font-size: 0.8rem; color: #0d9488; font-weight: 600; min-height: 16px; margin-top: -6px; margin-bottom: 10px;">
-                        ยอดโอน: ${Number(itemAmount).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} บาท
+                        ${isInitCash ? 'ยอดเงินสด' : 'ยอดโอน'}: ${Number(itemAmount).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} บาท
                     </div>
 
-                    <!-- Row 2: Channel & Destination Account -->
+                    <!-- Row 2: Channel & Destination Account / Cash Receiver -->
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px;">
                         <div>
                             <label style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
                                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>
-                                ช่องทางการโอน
+                                ช่องทางการรับชำระ
                             </label>
                             <select id="swalEditHqChannel" style="width: 100%; height: 38px; padding: 0 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 0.86rem; color: #1e293b; outline: none; transition: all 0.2s ease; box-sizing: border-box; background: #ffffff; cursor: pointer;" onfocus="this.style.borderColor='#0284c7'; this.style.boxShadow='0 0 0 3px rgba(2, 132, 199, 0.12)';" onblur="this.style.borderColor='#cbd5e1'; this.style.boxShadow='none';">
-                                <option value="โอนเงินเข้าบัญชี" ${itemChannel === 'โอนเงินเข้าบัญชี' ? 'selected' : ''}>โอนเงินเข้าบัญชี (Bank Transfer)</option>
-                                <option value="เงินสด" ${itemChannel === 'เงินสด' ? 'selected' : ''}>เงินสด (Cash)</option>
-                                <option value="เช็คธนาคาร" ${itemChannel === 'เช็คธนาคาร' ? 'selected' : ''}>เช็คธนาคาร (Cheque)</option>
+                                <option value="โอนเงินเข้าบัญชี" ${itemChannel === 'โอนเงินเข้าบัญชี' ? 'selected' : ''}>🏦 โอนเงินเข้าบัญชี (Bank Transfer)</option>
+                                <option value="เงินสด" ${itemChannel === 'เงินสด' ? 'selected' : ''}>💵 เงินสด (Cash)</option>
+                                <option value="เช็คธนาคาร" ${itemChannel === 'เช็คธนาคาร' ? 'selected' : ''}>📝 เช็คธนาคาร (Cheque)</option>
                                 <option value="อื่นๆ" ${itemChannel === 'อื่นๆ' ? 'selected' : ''}>อื่นๆ (Other)</option>
                             </select>
                         </div>
                         <div>
-                            <label style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
-                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="21" x2="21" y2="21"></line><line x1="3" y1="10" x2="21" y2="10"></line><polyline points="5 6 12 3 19 6"></polyline><line x1="4" y1="10" x2="4" y2="21"></line><line x1="20" y1="10" x2="20" y2="21"></line><line x1="8" y1="14" x2="8" y2="17"></line><line x1="12" y1="14" x2="12" y2="17"></line><line x1="16" y1="14" x2="16" y2="17"></line></svg>
-                                บัญชี / ธนาคารที่รับเงิน
+                            <label id="swalEditHqBankLabel" style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="${isInitCash ? '#10b981' : '#6366f1'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="21" x2="21" y2="21"></line><line x1="3" y1="10" x2="21" y2="10"></line><polyline points="5 6 12 3 19 6"></polyline></svg>
+                                <span>${isInitCash ? 'ผู้รับเงินสด / สถานที่รับเงิน' : 'บัญชี / ธนาคารที่รับเงิน'}</span>
                             </label>
-                            <input type="text" id="swalEditHqBank" list="hqBankOptions" value="${escapeHtml(itemBank)}" placeholder="เช่น กสิกรไทย 123-4-56789-0" style="width: 100%; height: 38px; padding: 0 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 0.86rem; color: #1e293b; outline: none; transition: all 0.2s ease; box-sizing: border-box; background: #ffffff;" onfocus="this.style.borderColor='#0284c7'; this.style.boxShadow='0 0 0 3px rgba(2, 132, 199, 0.12)';" onblur="this.style.borderColor='#cbd5e1'; this.style.boxShadow='none';">
+                            <input type="text" id="swalEditHqBank" ${isInitCash ? '' : 'list="hqBankOptions"'} value="${escapeHtml(itemAccountVal)}" placeholder="${isInitCash ? 'เช่น คุณสมชาย / เคาน์เตอร์สาขาหลัก' : 'เช่น กสิกรไทย 123-4-56789-0'}" style="width: 100%; height: 38px; padding: 0 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 0.86rem; color: #1e293b; outline: none; transition: all 0.2s ease; box-sizing: border-box; background: #ffffff;" onfocus="this.style.borderColor='#0284c7'; this.style.boxShadow='0 0 0 3px rgba(2, 132, 199, 0.12)';" onblur="this.style.borderColor='#cbd5e1'; this.style.boxShadow='none';">
                         </div>
                     </div>
 
@@ -4241,16 +4389,16 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div style="margin-bottom: 12px;">
                         <label style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
-                            หมายเหตุ / งวดการโอน
+                            หมายเหตุ / งวดการชำระ
                         </label>
-                        <input type="text" id="swalEditHqRemark" value="${escapeHtml(itemRemark)}" placeholder="เช่น โอนแบ่งจ่ายกำไรเดือนสิงหาคม งวดที่ 1" style="width: 100%; height: 38px; padding: 0 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 0.86rem; color: #1e293b; outline: none; transition: all 0.2s ease; box-sizing: border-box; background: #ffffff;" onfocus="this.style.borderColor='#0284c7'; this.style.boxShadow='0 0 0 3px rgba(2, 132, 199, 0.12)';" onblur="this.style.borderColor='#cbd5e1'; this.style.boxShadow='none';">
+                        <input type="text" id="swalEditHqRemark" value="${escapeHtml(itemRemark)}" placeholder="เช่น รับชำระหนี้งวดที่ 1, ส่งมอบเงินสดประจำเดือน" style="width: 100%; height: 38px; padding: 0 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 0.86rem; color: #1e293b; outline: none; transition: all 0.2s ease; box-sizing: border-box; background: #ffffff;" onfocus="this.style.borderColor='#0284c7'; this.style.boxShadow='0 0 0 3px rgba(2, 132, 199, 0.12)';" onblur="this.style.borderColor='#cbd5e1'; this.style.boxShadow='none';">
                     </div>
 
                     <!-- Row 4: Slip Upload Box with Current Image support -->
                     <div style="margin-bottom: 4px;">
-                        <label style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
+                        <label id="swalEditHqSlipLabel" style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0d9488" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-                            สลิปหลักฐานการโอนเงิน <span style="font-weight: 400; color: #94a3b8; font-size: 0.75rem;">(ถ้ามี)</span>
+                            <span>${isInitCash ? 'รูปหลักฐานการรับเงินสด / ใบรับเงิน' : 'สลิปหลักฐานการโอนเงิน'}</span> <span style="font-weight: 400; color: #94a3b8; font-size: 0.75rem;">(ถ้ามี - ไม่บังคับ)</span>
                         </label>
                         <div id="swalEditHqUploadBox" style="border: 1.5px dashed #cbd5e1; border-radius: 10px; padding: 10px 14px; background: #f8fafc; cursor: pointer; transition: all 0.2s ease; display: flex; align-items: center; justify-content: space-between;" onclick="document.getElementById('swalEditHqSlipFile').click();" onmouseover="this.style.borderColor='#0284c7'; this.style.background='#f0f9ff';" onmouseout="this.style.borderColor='#cbd5e1'; this.style.background='#f8fafc';">
                             <input type="file" id="swalEditHqSlipFile" accept="image/*" style="display: none;">
@@ -4261,8 +4409,8 @@ document.addEventListener('DOMContentLoaded', () => {
                                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
                                 </div>
                                 <div style="text-align: left; flex-grow: 1;">
-                                    <div style="font-size: 0.82rem; font-weight: 600; color: #334155;">คลิกเพื่ออัปโหลดไฟล์สลิป</div>
-                                    <div style="font-size: 0.72rem; color: #94a3b8;">รองรับรูปภาพ JPG, PNG, WEBP จากแอปธนาคาร</div>
+                                    <div id="swalEditHqUploadHintTitle" style="font-size: 0.82rem; font-weight: 600; color: #334155;">${isInitCash ? 'คลิกเพื่อแนบรูปใบรับเงิน / รูปส่งมอบเงินสด' : 'คลิกเพื่ออัปโหลดไฟล์สลิป'}</div>
+                                    <div style="font-size: 0.72rem; color: #94a3b8;">รองรับรูปภาพ JPG, PNG, WEBP</div>
                                 </div>
                                 <span style="font-size: 0.75rem; font-weight: 600; color: #475569; background: #e2e8f0; padding: 4px 10px; border-radius: 6px; flex-shrink: 0;">เลือกไฟล์</span>
                             </div>
@@ -4272,14 +4420,14 @@ document.addEventListener('DOMContentLoaded', () => {
                                 <img id="swalEditHqThumbnail" src="${existingSlipUrl || ''}" style="height: 38px; width: 38px; border-radius: 6px; border: 1px solid #cbd5e1; object-fit: cover; box-shadow: 0 1px 3px rgba(0,0,0,0.08); flex-shrink: 0;">
                                 <div style="text-align: left; flex-grow: 1; min-width: 0;">
                                     <div id="swalEditHqFileName" style="font-size: 0.82rem; font-weight: 600; color: #0f172a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                                        ${existingSlipUrl ? 'สลิปปัจจุบัน' : '-'}
+                                        ${existingSlipUrl ? 'หลักฐานปัจจุบัน' : '-'}
                                     </div>
                                     <div id="swalEditHqFileStatus" style="font-size: 0.72rem; color: #0284c7; display: flex; align-items: center; gap: 4px;">
                                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
                                         <span>คลิกที่นี่เพื่อเปลี่ยนรูปภาพ</span>
                                     </div>
                                 </div>
-                                <button type="button" id="swalEditHqRemoveSlipBtn" style="background: none; border: none; color: #ef4444; cursor: pointer; padding: 6px; font-size: 0.85rem; border-radius: 6px; display: inline-flex; align-items: center;" title="ลบรูปสลิปนี้ออก">
+                                <button type="button" id="swalEditHqRemoveSlipBtn" style="background: none; border: none; color: #ef4444; cursor: pointer; padding: 6px; font-size: 0.85rem; border-radius: 6px; display: inline-flex; align-items: center;" title="ลบรูปหลักฐานนี้ออก">
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
                                 </button>
                             </div>
@@ -4300,17 +4448,72 @@ document.addEventListener('DOMContentLoaded', () => {
                 cancelButton: 'swal-hq-cancel-btn'
             },
             didOpen: () => {
+                const channelSelect = document.getElementById('swalEditHqChannel');
+                const modeCashBtn = document.getElementById('swalEditHqModeCash');
+                const modeTransferBtn = document.getElementById('swalEditHqModeTransfer');
+                const bankInput = document.getElementById('swalEditHqBank');
                 const amountInput = document.getElementById('swalEditHqAmount');
                 const previewText = document.getElementById('swalEditHqAmountPreviewText');
-                if (amountInput && previewText) {
-                    amountInput.addEventListener('input', () => {
-                        const val = parseFloat(amountInput.value);
-                        if (!isNaN(val) && val > 0) {
-                            previewText.textContent = `ยอดโอน: ${val.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} บาท`;
+
+                const updateEditHqAmountPreview = () => {
+                    if (!amountInput || !previewText) return;
+                    const val = parseFloat(amountInput.value);
+                    const isCash = channelSelect && channelSelect.value === 'เงินสด';
+                    if (!isNaN(val) && val > 0) {
+                        previewText.textContent = `${isCash ? 'ยอดเงินสด' : 'ยอดโอน'}: ${val.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} บาท`;
+                    } else {
+                        previewText.textContent = '';
+                    }
+                };
+
+                const syncEditHqChannelMode = (autoFillReceiver = false) => {
+                    const ch = channelSelect ? channelSelect.value : 'โอนเงินเข้าบัญชี';
+                    const isCash = ch === 'เงินสด';
+                    if (modeCashBtn) modeCashBtn.className = `finance-channel-seg-btn ${isCash ? 'is-active-cash' : ''}`;
+                    if (modeTransferBtn) modeTransferBtn.className = `finance-channel-seg-btn ${!isCash ? 'is-active-transfer' : ''}`;
+                    const titleEl = document.getElementById('swalEditHqTitle');
+                    if (titleEl) titleEl.textContent = isCash ? 'แก้ไขรายการรับชำระเงินสด' : 'แก้ไขรายการรับชำระหนี้';
+                    const dateLbl = document.querySelector('#swalEditHqDateLabel span');
+                    if (dateLbl) dateLbl.textContent = isCash ? 'วันที่รับเงินสด' : 'วันที่โอนเงิน';
+                    const amtLbl = document.querySelector('#swalEditHqAmountLabel span');
+                    if (amtLbl) amtLbl.textContent = isCash ? 'ยอดเงินสดที่รับ (บาท)' : 'ยอดเงินที่โอน (บาท)';
+                    const bankLbl = document.querySelector('#swalEditHqBankLabel span');
+                    if (bankLbl) bankLbl.textContent = isCash ? 'ผู้รับเงินสด / สถานที่รับเงิน' : 'บัญชี / ธนาคารที่รับเงิน';
+                    const slipLbl = document.querySelector('#swalEditHqSlipLabel span');
+                    if (slipLbl) slipLbl.textContent = isCash ? 'รูปหลักฐานการรับเงินสด / ใบรับเงิน' : 'สลิปหลักฐานการโอนเงิน';
+                    const hintTitle = document.getElementById('swalEditHqUploadHintTitle');
+                    if (hintTitle) hintTitle.textContent = isCash ? 'คลิกเพื่อแนบรูปใบรับเงิน / รูปส่งมอบเงินสด' : 'คลิกเพื่ออัปโหลดไฟล์สลิป';
+                    if (bankInput) {
+                        bankInput.placeholder = isCash ? 'เช่น คุณสมชาย / เคาน์เตอร์สาขาหลัก' : 'เช่น กสิกรไทย 123-4-56789-0';
+                        if (isCash) {
+                            bankInput.removeAttribute('list');
+                            if (autoFillReceiver && !bankInput.value.trim() && defaultStaffName) {
+                                bankInput.value = defaultStaffName;
+                            }
                         } else {
-                            previewText.textContent = '';
+                            bankInput.setAttribute('list', 'hqBankOptions');
                         }
+                    }
+                    updateEditHqAmountPreview();
+                };
+
+                if (modeCashBtn) {
+                    modeCashBtn.addEventListener('click', () => {
+                        if (channelSelect) channelSelect.value = 'เงินสด';
+                        syncEditHqChannelMode(true);
                     });
+                }
+                if (modeTransferBtn) {
+                    modeTransferBtn.addEventListener('click', () => {
+                        if (channelSelect) channelSelect.value = 'โอนเงินเข้าบัญชี';
+                        syncEditHqChannelMode(false);
+                    });
+                }
+                if (channelSelect) {
+                    channelSelect.addEventListener('change', () => syncEditHqChannelMode(true));
+                }
+                if (amountInput) {
+                    amountInput.addEventListener('input', updateEditHqAmountPreview);
                 }
 
                 const fileInput = document.getElementById('swalEditHqSlipFile');
@@ -4351,13 +4554,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 const transferDate = document.getElementById('swalEditHqDate').value;
                 const amount = parseFloat(document.getElementById('swalEditHqAmount').value);
                 const channel = document.getElementById('swalEditHqChannel').value;
-                const bankAccount = document.getElementById('swalEditHqBank').value.trim();
+                const accountVal = document.getElementById('swalEditHqBank').value.trim();
+                const isCash = channel === 'เงินสด';
+                const bankAccount = isCash ? (accountVal || 'รับเงินสด') : accountVal;
+                const cashReceiver = isCash ? accountVal : '';
                 const remark = document.getElementById('swalEditHqRemark').value.trim();
                 const fileInput = document.getElementById('swalEditHqSlipFile');
                 const file = fileInput && fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
 
                 if (!transferDate) {
-                    Swal.showValidationMessage('กรุณาระบุวันที่โอนเงิน');
+                    Swal.showValidationMessage(isCash ? 'กรุณาระบุวันที่รับเงินสด' : 'กรุณาระบุวันที่โอนเงิน');
                     return false;
                 }
                 if (!amount || amount <= 0) {
@@ -4365,7 +4571,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     return false;
                 }
 
-                return { transferDate, amount, channel, bankAccount, remark, file, slipAction };
+                return { transferDate, amount, channel, bankAccount, cashReceiver, remark, file, slipAction };
             }
         });
 
@@ -4396,6 +4602,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 amount: formValues.amount,
                 channel: formValues.channel,
                 bankAccount: formValues.bankAccount,
+                cashReceiver: formValues.cashReceiver,
                 remark: formValues.remark,
                 evidenceUrl: finalEvidenceUrl,
                 evidenceUrls: finalEvidenceUrl ? [finalEvidenceUrl] : [],
@@ -4410,7 +4617,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const data = await res.json();
             if (data.success) {
-                showAlert('success', 'แก้ไขรายการรับเงินโอนสำเร็จ');
+                showAlert('success', 'แก้ไขรายการรับชำระหนี้สำเร็จ');
                 fetchHqSettlementData();
             } else {
                 showAlert('error', data.message || 'เกิดข้อผิดพลาดในการบันทึกการแก้ไข');
@@ -4470,12 +4677,15 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    async function showAddHqSettlementModal() {
+    async function showAddHqSettlementModal(defaultChannel = 'โอนเงินเข้าบัญชี') {
         const today = new Date().toISOString().split('T')[0];
         const currentOutstanding = document.getElementById('hqRemainingBalanceDisplay')?.textContent || '0 ฿';
+        const initChannel = defaultChannel || 'โอนเงินเข้าบัญชี';
+        const isInitCash = initChannel === 'เงินสด';
+        const defaultStaffName = (typeof currentUser !== 'undefined' && currentUser && currentUser.staffName) ? currentUser.staffName : '';
 
         const { value: formValues } = await Swal.fire({
-            width: 520,
+            width: 540,
             background: '#ffffff',
             showCloseButton: false,
             html: `
@@ -4483,25 +4693,29 @@ document.addEventListener('DOMContentLoaded', () => {
                     <!-- Modal Header -->
                     <div style="display: flex; align-items: center; justify-content: space-between; padding-bottom: 14px; border-bottom: 1px solid #f1f5f9; margin-bottom: 14px;">
                         <div style="display: flex; align-items: center; gap: 12px;">
-                            <div style="width: 42px; height: 42px; border-radius: 12px; background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); color: #ffffff; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(13, 148, 136, 0.22); flex-shrink: 0;">
+                            <div id="swalHqHeaderIcon" style="width: 42px; height: 42px; border-radius: 12px; background: ${isInitCash ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)' : 'linear-gradient(135deg, #0d9488 0%, #0891b2 100%)'}; color: #ffffff; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(13, 148, 136, 0.22); flex-shrink: 0;">
                                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <rect x="4" y="2" width="16" height="20" rx="2" ry="2"></rect>
-                                    <line x1="9" y1="22" x2="9" y2="18"></line>
-                                    <line x1="15" y1="22" x2="15" y2="18"></line>
-                                    <line x1="9" y1="6" x2="9.01" y2="6"></line>
-                                    <line x1="15" y1="6" x2="15.01" y2="6"></line>
-                                    <line x1="9" y1="10" x2="9.01" y2="10"></line>
-                                    <line x1="15" y1="10" x2="15.01" y2="10"></line>
-                                    <line x1="9" y1="14" x2="9.01" y2="14"></line>
-                                    <line x1="15" y1="14" x2="15.01" y2="14"></line>
+                                    <rect x="2" y="6" width="20" height="12" rx="2"></rect>
+                                    <circle cx="12" cy="12" r="2"></circle>
+                                    <path d="M6 12h.01M18 12h.01"></path>
                                 </svg>
                             </div>
                             <div>
-                                <div style="font-size: 1.15rem; font-weight: 700; color: #0f172a; line-height: 1.25;">บันทึกรับเงิน</div>
-                                <div style="font-size: 0.78rem; color: #64748b; margin-top: 2px;">ลูกหนี้ → Easy.Care</div>
+                                <div id="swalHqTitle" style="font-size: 1.15rem; font-weight: 700; color: #0f172a; line-height: 1.25;">${isInitCash ? 'บันทึกรับชำระเงินสด' : 'บันทึกรับชำระหนี้ (เงินโอน)'}</div>
+                                <div style="font-size: 0.78rem; color: #64748b; margin-top: 2px;">ลูกหนี้ / สนง.ใหญ่ → Easy.Care</div>
                             </div>
                         </div>
-                        <span style="font-size: 0.72rem; font-weight: 600; color: #0d9488; background: #ccfbf1; padding: 4px 10px; border-radius: 20px; letter-spacing: 0.2px;">EASY.CARE</span>
+                        <span id="swalHqModeBadge" style="font-size: 0.72rem; font-weight: 700; color: ${isInitCash ? '#15803d' : '#0d9488'}; background: ${isInitCash ? '#dcfce7' : '#ccfbf1'}; padding: 4px 10px; border-radius: 20px; letter-spacing: 0.2px;">${isInitCash ? '💵 เงินสด' : '🏦 โอนเงิน'}</span>
+                    </div>
+
+                    <!-- Mode Switcher: Cash vs Transfer -->
+                    <div class="finance-channel-segmented">
+                        <button type="button" id="swalHqModeCash" class="finance-channel-seg-btn ${isInitCash ? 'is-active-cash' : ''}">
+                            💵 ชำระด้วยเงินสด
+                        </button>
+                        <button type="button" id="swalHqModeTransfer" class="finance-channel-seg-btn ${!isInitCash ? 'is-active-transfer' : ''}">
+                            🏦 โอนเงินเข้าบัญชี
+                        </button>
                     </div>
 
                     <!-- Outstanding Ribbon -->
@@ -4516,17 +4730,17 @@ document.addEventListener('DOMContentLoaded', () => {
                     <!-- Row 1: Date & Amount -->
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px;">
                         <div>
-                            <label style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
+                            <label id="swalHqDateLabel" style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
                                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0d9488" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-                                วันที่โอนเงิน <span style="color: #ef4444;">*</span>
+                                <span>${isInitCash ? 'วันที่รับเงินสด' : 'วันที่โอนเงิน'}</span> <span style="color: #ef4444;">*</span>
                             </label>
                             <input type="date" id="swalHqDate" value="${today}" style="width: 100%; height: 38px; padding: 0 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 0.86rem; color: #1e293b; outline: none; transition: all 0.2s ease; box-sizing: border-box; background: #ffffff;" onfocus="this.style.borderColor='#0d9488'; this.style.boxShadow='0 0 0 3px rgba(13, 148, 136, 0.12)';" onblur="this.style.borderColor='#cbd5e1'; this.style.boxShadow='none';">
                         </div>
 
                         <div>
-                            <label style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
+                            <label id="swalHqAmountLabel" style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
                                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0d9488" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
-                                ยอดเงินที่โอน (บาท) <span style="color: #ef4444;">*</span>
+                                <span>${isInitCash ? 'ยอดเงินสดที่รับ (บาท)' : 'ยอดเงินที่โอน (บาท)'}</span> <span style="color: #ef4444;">*</span>
                             </label>
                             <div style="position: relative;">
                                 <input type="number" id="swalHqAmount" placeholder="0.00" min="1" step="0.01" style="width: 100%; height: 38px; padding: 0 30px 0 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 0.92rem; font-weight: 700; color: #0d9488; outline: none; transition: all 0.2s ease; box-sizing: border-box; background: #ffffff;" onfocus="this.style.borderColor='#0d9488'; this.style.boxShadow='0 0 0 3px rgba(13, 148, 136, 0.12)';" onblur="this.style.borderColor='#cbd5e1'; this.style.boxShadow='none';">
@@ -4538,26 +4752,26 @@ document.addEventListener('DOMContentLoaded', () => {
                     <!-- Live Amount Formatted Text -->
                     <div id="swalHqAmountPreviewText" style="text-align: right; font-size: 0.8rem; color: #0d9488; font-weight: 600; min-height: 16px; margin-top: -6px; margin-bottom: 10px;"></div>
 
-                    <!-- Row 2: Channel & Destination Account -->
+                    <!-- Row 2: Channel & Destination Account / Cash Receiver -->
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px;">
                         <div>
                             <label style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
                                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>
-                                ช่องทางการโอน
+                                ช่องทางการรับชำระ
                             </label>
                             <select id="swalHqChannel" style="width: 100%; height: 38px; padding: 0 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 0.86rem; color: #1e293b; outline: none; transition: all 0.2s ease; box-sizing: border-box; background: #ffffff; cursor: pointer;" onfocus="this.style.borderColor='#0d9488'; this.style.boxShadow='0 0 0 3px rgba(13, 148, 136, 0.12)';" onblur="this.style.borderColor='#cbd5e1'; this.style.boxShadow='none';">
-                                <option value="โอนเงินเข้าบัญชี">โอนเงินเข้าบัญชี (Bank Transfer)</option>
-                                <option value="เงินสด">เงินสด (Cash)</option>
-                                <option value="เช็คธนาคาร">เช็คธนาคาร (Cheque)</option>
-                                <option value="อื่นๆ">อื่นๆ (Other)</option>
+                                <option value="โอนเงินเข้าบัญชี" ${initChannel === 'โอนเงินเข้าบัญชี' ? 'selected' : ''}>🏦 โอนเงินเข้าบัญชี (Bank Transfer)</option>
+                                <option value="เงินสด" ${initChannel === 'เงินสด' ? 'selected' : ''}>💵 เงินสด (Cash)</option>
+                                <option value="เช็คธนาคาร" ${initChannel === 'เช็คธนาคาร' ? 'selected' : ''}>📝 เช็คธนาคาร (Cheque)</option>
+                                <option value="อื่นๆ" ${initChannel === 'อื่นๆ' ? 'selected' : ''}>อื่นๆ (Other)</option>
                             </select>
                         </div>
                         <div>
-                            <label style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
-                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="21" x2="21" y2="21"></line><line x1="3" y1="10" x2="21" y2="10"></line><polyline points="5 6 12 3 19 6"></polyline><line x1="4" y1="10" x2="4" y2="21"></line><line x1="20" y1="10" x2="20" y2="21"></line><line x1="8" y1="14" x2="8" y2="17"></line><line x1="12" y1="14" x2="12" y2="17"></line><line x1="16" y1="14" x2="16" y2="17"></line></svg>
-                                บัญชี / ธนาคารที่รับเงิน
+                            <label id="swalHqBankLabel" style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="${isInitCash ? '#10b981' : '#6366f1'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="21" x2="21" y2="21"></line><line x1="3" y1="10" x2="21" y2="10"></line><polyline points="5 6 12 3 19 6"></polyline></svg>
+                                <span>${isInitCash ? 'ผู้รับเงินสด / สถานที่รับเงิน' : 'บัญชี / ธนาคารที่รับเงิน'}</span>
                             </label>
-                            <input type="text" id="swalHqBank" list="hqBankOptions" placeholder="เช่น กสิกรไทย 123-4-56789-0" style="width: 100%; height: 38px; padding: 0 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 0.86rem; color: #1e293b; outline: none; transition: all 0.2s ease; box-sizing: border-box; background: #ffffff;" onfocus="this.style.borderColor='#0d9488'; this.style.boxShadow='0 0 0 3px rgba(13, 148, 136, 0.12)';" onblur="this.style.borderColor='#cbd5e1'; this.style.boxShadow='none';">
+                            <input type="text" id="swalHqBank" ${isInitCash ? '' : 'list="hqBankOptions"'} value="${isInitCash ? escapeHtml(defaultStaffName) : ''}" placeholder="${isInitCash ? 'เช่น คุณสมชาย / เคาน์เตอร์สาขาหลัก' : 'เช่น กสิกรไทย 123-4-56789-0'}" style="width: 100%; height: 38px; padding: 0 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 0.86rem; color: #1e293b; outline: none; transition: all 0.2s ease; box-sizing: border-box; background: #ffffff;" onfocus="this.style.borderColor='#0d9488'; this.style.boxShadow='0 0 0 3px rgba(13, 148, 136, 0.12)';" onblur="this.style.borderColor='#cbd5e1'; this.style.boxShadow='none';">
                             <datalist id="hqBankOptions">
                                 <option value="กสิกรไทย">
                                 <option value="ไทยพาณิชย์">
@@ -4573,16 +4787,16 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div style="margin-bottom: 12px;">
                         <label style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
-                            หมายเหตุ / งวดการโอน
+                            หมายเหตุ / งวดการชำระ
                         </label>
-                        <input type="text" id="swalHqRemark" placeholder="เช่น โอนแบ่งจ่ายกำไรเดือนสิงหาคม งวดที่ 1, เงินจัดสรรรอบครึ่งปี" style="width: 100%; height: 38px; padding: 0 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 0.86rem; color: #1e293b; outline: none; transition: all 0.2s ease; box-sizing: border-box; background: #ffffff;" onfocus="this.style.borderColor='#0d9488'; this.style.boxShadow='0 0 0 3px rgba(13, 148, 136, 0.12)';" onblur="this.style.borderColor='#cbd5e1'; this.style.boxShadow='none';">
+                        <input type="text" id="swalHqRemark" placeholder="${isInitCash ? 'เช่น รับเงินสดจาก สนง.ใหญ่ งวดที่ 1, ส่งมอบเงินสดหน้าสาขา' : 'เช่น โอนแบ่งจ่ายกำไรเดือนสิงหาคม งวดที่ 1, เงินจัดสรรรอบครึ่งปี'}" style="width: 100%; height: 38px; padding: 0 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 0.86rem; color: #1e293b; outline: none; transition: all 0.2s ease; box-sizing: border-box; background: #ffffff;" onfocus="this.style.borderColor='#0d9488'; this.style.boxShadow='0 0 0 3px rgba(13, 148, 136, 0.12)';" onblur="this.style.borderColor='#cbd5e1'; this.style.boxShadow='none';">
                     </div>
 
-                    <!-- Row 4: Elegant Compact Slip Upload Box -->
+                    <!-- Row 4: Elegant Compact Slip / Receipt Upload Box -->
                     <div style="margin-bottom: 4px;">
-                        <label style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
+                        <label id="swalHqSlipLabel" style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0d9488" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-                            สลิปหลักฐานการโอนเงิน <span style="font-weight: 400; color: #94a3b8; font-size: 0.75rem;">(ถ้ามี)</span>
+                            <span>${isInitCash ? 'รูปหลักฐานการรับเงินสด / ใบรับเงิน' : 'สลิปหลักฐานการโอนเงิน'}</span> <span style="font-weight: 400; color: #94a3b8; font-size: 0.75rem;">(ถ้ามี - ไม่บังคับ)</span>
                         </label>
                         <div id="swalHqUploadBox" style="border: 1.5px dashed #cbd5e1; border-radius: 10px; padding: 10px 14px; background: #f8fafc; cursor: pointer; transition: all 0.2s ease; display: flex; align-items: center; justify-content: space-between;" onclick="document.getElementById('swalHqSlipFile').click();" onmouseover="this.style.borderColor='#0d9488'; this.style.background='#f0fdfa';" onmouseout="this.style.borderColor='#cbd5e1'; this.style.background='#f8fafc';">
                             <input type="file" id="swalHqSlipFile" accept="image/*" style="display: none;">
@@ -4592,8 +4806,8 @@ document.addEventListener('DOMContentLoaded', () => {
                                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
                                 </div>
                                 <div style="text-align: left; flex-grow: 1;">
-                                    <div style="font-size: 0.82rem; font-weight: 600; color: #334155;">คลิกเพื่ออัปโหลดไฟล์สลิป</div>
-                                    <div style="font-size: 0.72rem; color: #94a3b8;">รองรับรูปภาพ JPG, PNG, WEBP จากแอปธนาคาร</div>
+                                    <div id="swalHqUploadHintTitle" style="font-size: 0.82rem; font-weight: 600; color: #334155;">${isInitCash ? 'คลิกเพื่อแนบรูปใบรับเงิน / รูปส่งมอบเงินสด' : 'คลิกเพื่ออัปโหลดไฟล์สลิป'}</div>
+                                    <div id="swalHqUploadHintSub" style="font-size: 0.72rem; color: #94a3b8;">${isInitCash ? 'รูปถ่ายใบสำคัญรับเงิน หรือหลักฐานส่งมอบเงินสด (แนบหรือไม่แนบก็ได้)' : 'รองรับรูปภาพ JPG, PNG, WEBP จากแอปธนาคาร'}</div>
                                 </div>
                                 <span style="font-size: 0.75rem; font-weight: 600; color: #475569; background: #e2e8f0; padding: 4px 10px; border-radius: 6px; flex-shrink: 0;">เลือกไฟล์</span>
                             </div>
@@ -4614,7 +4828,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
             `,
             showCancelButton: true,
-            confirmButtonText: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px; margin-right: 6px;"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg> บันทึกรับเงินโอน',
+            confirmButtonText: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px; margin-right: 6px;"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg> <span id="swalHqConfirmBtnText">${isInitCash ? 'บันทึกรับชำระเงินสด' : 'บันทึกรับเงินโอน'}</span>`,
             cancelButtonText: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px; margin-right: 6px;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg> ยกเลิก',
             focusConfirm: false,
             buttonsStyling: false,
@@ -4626,17 +4840,98 @@ document.addEventListener('DOMContentLoaded', () => {
                 cancelButton: 'swal-hq-cancel-btn'
             },
             didOpen: () => {
+                const channelSelect = document.getElementById('swalHqChannel');
+                const modeCashBtn = document.getElementById('swalHqModeCash');
+                const modeTransferBtn = document.getElementById('swalHqModeTransfer');
+                const bankInput = document.getElementById('swalHqBank');
+                const remarkInput = document.getElementById('swalHqRemark');
                 const amountInput = document.getElementById('swalHqAmount');
                 const previewText = document.getElementById('swalHqAmountPreviewText');
-                if (amountInput && previewText) {
-                    amountInput.addEventListener('input', () => {
-                        const val = parseFloat(amountInput.value);
-                        if (!isNaN(val) && val > 0) {
-                            previewText.textContent = `ยอดโอน: ${val.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} บาท`;
+
+                const updateHqAmountPreview = () => {
+                    if (!amountInput || !previewText) return;
+                    const val = parseFloat(amountInput.value);
+                    const isCash = channelSelect && channelSelect.value === 'เงินสด';
+                    if (!isNaN(val) && val > 0) {
+                        previewText.textContent = `${isCash ? 'ยอดเงินสดที่รับ' : 'ยอดโอน'}: ${val.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} บาท`;
+                    } else {
+                        previewText.textContent = '';
+                    }
+                };
+
+                const syncHqChannelMode = () => {
+                    const ch = channelSelect ? channelSelect.value : 'โอนเงินเข้าบัญชี';
+                    const isCash = ch === 'เงินสด';
+                    if (modeCashBtn) modeCashBtn.className = `finance-channel-seg-btn ${isCash ? 'is-active-cash' : ''}`;
+                    if (modeTransferBtn) modeTransferBtn.className = `finance-channel-seg-btn ${!isCash ? 'is-active-transfer' : ''}`;
+
+                    const titleEl = document.getElementById('swalHqTitle');
+                    if (titleEl) titleEl.textContent = isCash ? 'บันทึกรับชำระเงินสด' : 'บันทึกรับชำระหนี้ (เงินโอน)';
+                    const badgeEl = document.getElementById('swalHqModeBadge');
+                    if (badgeEl) {
+                        badgeEl.textContent = isCash ? '💵 เงินสด' : (ch === 'เช็คธนาคาร' ? '📝 เช็ค' : '🏦 โอนเงิน');
+                        badgeEl.style.color = isCash ? '#15803d' : '#0d9488';
+                        badgeEl.style.background = isCash ? '#dcfce7' : '#ccfbf1';
+                    }
+                    const headerIcon = document.getElementById('swalHqHeaderIcon');
+                    if (headerIcon) {
+                        headerIcon.style.background = isCash
+                            ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)'
+                            : 'linear-gradient(135deg, #0d9488 0%, #0891b2 100%)';
+                    }
+                    const dateLbl = document.querySelector('#swalHqDateLabel span');
+                    if (dateLbl) dateLbl.textContent = isCash ? 'วันที่รับเงินสด' : 'วันที่โอนเงิน';
+                    const amtLbl = document.querySelector('#swalHqAmountLabel span');
+                    if (amtLbl) amtLbl.textContent = isCash ? 'ยอดเงินสดที่รับ (บาท)' : 'ยอดเงินที่โอน (บาท)';
+                    const bankLbl = document.querySelector('#swalHqBankLabel span');
+                    if (bankLbl) bankLbl.textContent = isCash ? 'ผู้รับเงินสด / สถานที่รับเงิน' : 'บัญชี / ธนาคารที่รับเงิน';
+                    const slipLbl = document.querySelector('#swalHqSlipLabel span');
+                    if (slipLbl) slipLbl.textContent = isCash ? 'รูปหลักฐานการรับเงินสด / ใบรับเงิน' : 'สลิปหลักฐานการโอนเงิน';
+                    const hintTitle = document.getElementById('swalHqUploadHintTitle');
+                    if (hintTitle) hintTitle.textContent = isCash ? 'คลิกเพื่อแนบรูปใบรับเงิน / รูปส่งมอบเงินสด' : 'คลิกเพื่ออัปโหลดไฟล์สลิป';
+                    const hintSub = document.getElementById('swalHqUploadHintSub');
+                    if (hintSub) hintSub.textContent = isCash ? 'รูปถ่ายใบสำคัญรับเงิน หรือหลักฐานส่งมอบเงินสด (แนบหรือไม่แนบก็ได้)' : 'รองรับรูปภาพ JPG, PNG, WEBP จากแอปธนาคาร';
+                    const confirmTextEl = document.getElementById('swalHqConfirmBtnText');
+                    if (confirmTextEl) confirmTextEl.textContent = isCash ? 'บันทึกรับชำระเงินสด' : 'บันทึกรับเงินโอน';
+                    if (remarkInput) {
+                        remarkInput.placeholder = isCash
+                            ? 'เช่น รับเงินสดจาก สนง.ใหญ่ งวดที่ 1, ส่งมอบเงินสดหน้าสาขา'
+                            : 'เช่น โอนแบ่งจ่ายกำไรเดือนสิงหาคม งวดที่ 1, เงินจัดสรรรอบครึ่งปี';
+                    }
+                    if (bankInput) {
+                        bankInput.placeholder = isCash ? 'เช่น คุณสมชาย / เคาน์เตอร์สาขาหลัก' : 'เช่น กสิกรไทย 123-4-56789-0';
+                        if (isCash) {
+                            bankInput.removeAttribute('list');
+                            if (!bankInput.value.trim() && defaultStaffName) {
+                                bankInput.value = defaultStaffName;
+                            }
                         } else {
-                            previewText.textContent = '';
+                            bankInput.setAttribute('list', 'hqBankOptions');
+                            if (defaultStaffName && bankInput.value.trim() === defaultStaffName) {
+                                bankInput.value = '';
+                            }
                         }
+                    }
+                    updateHqAmountPreview();
+                };
+
+                if (modeCashBtn) {
+                    modeCashBtn.addEventListener('click', () => {
+                        if (channelSelect) channelSelect.value = 'เงินสด';
+                        syncHqChannelMode();
                     });
+                }
+                if (modeTransferBtn) {
+                    modeTransferBtn.addEventListener('click', () => {
+                        if (channelSelect) channelSelect.value = 'โอนเงินเข้าบัญชี';
+                        syncHqChannelMode();
+                    });
+                }
+                if (channelSelect) {
+                    channelSelect.addEventListener('change', syncHqChannelMode);
+                }
+                if (amountInput) {
+                    amountInput.addEventListener('input', updateHqAmountPreview);
                 }
 
                 const fileInput = document.getElementById('swalHqSlipFile');
@@ -4668,13 +4963,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 const transferDate = document.getElementById('swalHqDate').value;
                 const amount = parseFloat(document.getElementById('swalHqAmount').value);
                 const channel = document.getElementById('swalHqChannel').value;
-                const bankAccount = document.getElementById('swalHqBank').value.trim();
+                const accountVal = document.getElementById('swalHqBank').value.trim();
+                const isCash = channel === 'เงินสด';
+                const bankAccount = isCash ? (accountVal || 'รับเงินสด') : accountVal;
+                const cashReceiver = isCash ? accountVal : '';
                 const remark = document.getElementById('swalHqRemark').value.trim();
                 const fileInput = document.getElementById('swalHqSlipFile');
                 const file = fileInput && fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
 
                 if (!transferDate) {
-                    Swal.showValidationMessage('กรุณาระบุวันที่โอนเงิน');
+                    Swal.showValidationMessage(isCash ? 'กรุณาระบุวันที่รับเงินสด' : 'กรุณาระบุวันที่โอนเงิน');
                     return false;
                 }
                 if (!amount || amount <= 0) {
@@ -4682,7 +4980,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     return false;
                 }
 
-                return { transferDate, amount, channel, bankAccount, remark, file };
+                return { transferDate, amount, channel, bankAccount, cashReceiver, remark, file };
             }
         });
 
@@ -4712,6 +5010,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 amount: formValues.amount,
                 channel: formValues.channel,
                 bankAccount: formValues.bankAccount,
+                cashReceiver: formValues.cashReceiver,
                 remark: formValues.remark,
                 evidenceUrl,
                 evidenceUrls: evidenceUrl ? [evidenceUrl] : [],
@@ -4726,7 +5025,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const data = await res.json();
             if (data.success) {
-                showAlert('success', 'บันทึกรับเงินโอนจากสำนักงานใหญ่สำเร็จ');
+                const successMsg = formValues.channel === 'เงินสด'
+                    ? 'บันทึกรับชำระเงินสดจากสำนักงานใหญ่สำเร็จ'
+                    : 'บันทึกรับเงินโอนจากสำนักงานใหญ่สำเร็จ';
+                showAlert('success', successMsg);
                 fetchHqSettlementData();
             } else {
                 showAlert('error', data.message || 'บันทึกไม่สำเร็จ');
@@ -4744,11 +5046,13 @@ document.addEventListener('DOMContentLoaded', () => {
             const start = (document.getElementById('hqSettlementStartDate') || {}).value || '';
             const end = (document.getElementById('hqSettlementEndDate') || {}).value || '';
             const search = (document.getElementById('hqSettlementSearchInput') || {}).value || '';
+            const channel = (document.getElementById('hqSettlementChannelFilter') || {}).value || 'all';
 
             const params = new URLSearchParams();
             if (start) params.set('startDate', start);
             if (end) params.set('endDate', end);
             if (search) params.set('search', search);
+            if (channel && channel !== 'all') params.set('channel', channel);
 
             const qs = params.toString() ? `?${params.toString()}` : '';
 
@@ -4781,6 +5085,8 @@ document.addEventListener('DOMContentLoaded', () => {
     let easyCareCashBalance = 0;
     let easyCareTotalReceived = 0;
     let easyCareAvailableFunds = 0;
+    let easyCareAvailableCashFunds = 0;
+    let easyCareAvailableTransferFunds = 0;
     let latestLoanSummary = null;
 
     async function fetchLoanData(silent = false) {
@@ -4788,19 +5094,26 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const search = (document.getElementById('loanSearchInput') || {}).value || '';
             const status = (document.getElementById('loanStatusFilter') || {}).value || 'all';
+            const channel = (document.getElementById('loanChannelFilter') || {}).value || 'all';
             const startDate = (document.getElementById('loanStartDate') || {}).value || '';
             const endDate = (document.getElementById('loanEndDate') || {}).value || '';
+
+            const sumParams = new URLSearchParams();
+            if (startDate) sumParams.set('startDate', startDate);
+            if (endDate) sumParams.set('endDate', endDate);
+            const sumQs = sumParams.toString() ? `?${sumParams.toString()}` : '';
 
             const params = new URLSearchParams();
             if (search) params.set('search', search);
             if (status && status !== 'all') params.set('status', status);
+            if (channel && channel !== 'all') params.set('channel', channel);
             if (startDate) params.set('startDate', startDate);
             if (endDate) params.set('endDate', endDate);
 
             const qs = params.toString() ? `?${params.toString()}` : '';
 
             const [resSum, resList] = await Promise.all([
-                fetch(`/api/finance/loans/summary${qs}`),
+                fetch(`/api/finance/loans/summary${sumQs}`),
                 fetch(`/api/finance/loans${qs}`)
             ]);
 
@@ -4818,8 +5131,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 const overdueCount = sum.overdueCount || 0;
                 const totalReceived = Number(sum.totalReceived ?? sum.availableCash ?? 0);
                 const availableFunds = Number(sum.availableFunds !== undefined ? sum.availableFunds : (totalReceived - totalRem));
+                const availableCashFunds = Number(sum.availableCashFunds !== undefined
+                    ? sum.availableCashFunds
+                    : (Number(sum.hqCashReceived || 0) - Number(sum.loanDisbursedCash || 0) + Number(sum.repaidCashAmount || 0)));
+                const availableTransferFunds = Number(sum.availableTransferFunds !== undefined
+                    ? sum.availableTransferFunds
+                    : ((Number(sum.hqTransferReceived || 0) + Number(sum.totalCashFinance || 0) - Number(sum.totalClaimExpense || 0) - Number(sum.totalAdminExpense || 0)) - Number(sum.loanDisbursedTransfer || 0) + Number(sum.repaidTransferAmount || 0)));
                 easyCareTotalReceived = totalReceived;
                 easyCareAvailableFunds = availableFunds;
+                easyCareAvailableCashFunds = availableCashFunds;
+                easyCareAvailableTransferFunds = availableTransferFunds;
                 easyCareCashBalance = totalReceived;
 
                 const easyCareCashEl = document.getElementById('loanEasyCareCashDisplay');
@@ -4855,6 +5176,15 @@ document.addEventListener('DOMContentLoaded', () => {
                         availableFundsEl.style.color = '#059669';
                     }
                 }
+                const availableBreakdownEl = document.getElementById('loanAvailableFundsChannelBreakdown');
+                if (availableBreakdownEl) {
+                    const cashNegStyle = availableCashFunds < 0 ? 'background: #fee2e2; color: #b91c1c; border-color: #fecaca;' : '';
+                    const transferNegStyle = availableTransferFunds < 0 ? 'background: #fee2e2; color: #b91c1c; border-color: #fecaca;' : '';
+                    availableBreakdownEl.innerHTML = `
+                        <span class="finance-channel-pill-cash" style="${cashNegStyle}">💵 เงินสด ${formatNumber(availableCashFunds)} ฿</span>
+                        <span class="finance-channel-pill-transfer" style="${transferNegStyle}">🏦 เงินโอน ${formatNumber(availableTransferFunds)} ฿</span>
+                    `;
+                }
                 if (totalLoanEl) totalLoanEl.textContent = formatNumber(totalLoan) + ' ฿';
                 if (remEl) remEl.textContent = formatNumber(totalRem) + ' ฿';
                 if (repaidEl) repaidEl.textContent = formatNumber(totalRepaid) + ' ฿';
@@ -4872,6 +5202,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 if (repaidTextEl) {
                     repaidTextEl.textContent = `(ปิดยอดแล้ว ${repaidCount} รายการ)`;
+                }
+
+                const repaidBreakdownEl = document.getElementById('loanRepaidChannelBreakdown');
+                if (repaidBreakdownEl) {
+                    const repCash = Number(sum.repaidCashAmount || 0);
+                    const repTransfer = Number(sum.repaidTransferAmount || 0);
+                    repaidBreakdownEl.innerHTML = `
+                        <span class="finance-channel-pill-cash">💵 เงินสด ${formatNumber(repCash)} ฿</span>
+                        <span class="finance-channel-pill-transfer">🏦 โอนเงิน ${formatNumber(repTransfer)} ฿</span>
+                    `;
                 }
             }
 
@@ -4968,6 +5308,35 @@ document.addEventListener('DOMContentLoaded', () => {
             // Remaining Display
             const remainingColor = (item.remainingAmount > 0) ? '#e11d48' : '#10b981';
 
+            // Channel badge for Loan Disbursement
+            const loanChannel = item.channel || item.fundSource || 'เงินสด';
+            const isCashLoan = loanChannel === 'เงินสด';
+            const loanChannelDetail = isCashLoan
+                ? (item.cashReceiver ? ` • ${escapeHtml(item.cashReceiver)}` : '')
+                : (item.bankAccount ? ` • ${escapeHtml(item.bankAccount)}` : '');
+            const loanChannelPill = isCashLoan
+                ? `<div style="margin-top: 3px;"><span class="finance-channel-pill-cash" style="font-size: 0.68rem;">💵 เงินสด${loanChannelDetail}</span></div>`
+                : `<div style="margin-top: 3px;"><span class="finance-channel-pill-transfer" style="font-size: 0.68rem;">${loanChannel === 'เช็คธนาคาร' ? '📝 เช็ค' : '🏦 โอนเงิน'}${loanChannelDetail}</span></div>`;
+
+            // Channel breakdown for Repaid Amount
+            let repaidChannelHtml = '';
+            if ((item.repaidAmount || 0) > 0 && Array.isArray(item.repayments) && item.repayments.length > 0) {
+                let repCashSum = 0;
+                let repTransferSum = 0;
+                item.repayments.forEach(r => {
+                    const isRepCash = r.channel === 'เงินสด' || (!r.channel && /เงินสด/i.test(r.fundDestination || ''));
+                    if (isRepCash) repCashSum += Number(r.amount || 0);
+                    else repTransferSum += Number(r.amount || 0);
+                });
+                if (repCashSum > 0 && repTransferSum > 0) {
+                    repaidChannelHtml = `<div style="margin-top: 3px; font-size: 0.67rem; color: #475569; white-space: nowrap;">💵 ${formatNumber(repCashSum)} / 🏦 ${formatNumber(repTransferSum)}</div>`;
+                } else if (repCashSum > 0) {
+                    repaidChannelHtml = `<div style="margin-top: 3px;"><span class="finance-channel-pill-cash" style="font-size: 0.67rem;">💵 เงินสด</span></div>`;
+                } else if (repTransferSum > 0) {
+                    repaidChannelHtml = `<div style="margin-top: 3px;"><span class="finance-channel-pill-transfer" style="font-size: 0.67rem;">🏦 โอนเงิน</span></div>`;
+                }
+            }
+
             tr.innerHTML = `
                 <td style="text-align: center; color: #94a3b8; font-weight: 500;">${idx + 1}</td>
                 <td style="text-align: center;"><span style="font-weight: 600; color: #1e293b; font-size: 0.84rem;">${dateStr}</span></td>
@@ -4981,8 +5350,14 @@ document.addEventListener('DOMContentLoaded', () => {
                     ${(item.borrowerPhone && item.borrowerPhone !== '-') ? `<div style="font-size: 0.74rem; color: #64748b; margin-bottom: 2px;">📞 ${escapeHtml(item.borrowerPhone)}</div>` : ''}
                     ${item.reason ? `<div style="font-size: 0.72rem; color: #94a3b8; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px;" title="${escapeHtml(item.reason)}">เหตุผล: ${escapeHtml(item.reason)}</div>` : ''}
                 </td>
-                <td style="text-align: right;"><span style="font-weight: 700; color: #4f46e5; font-size: 0.95rem; font-family: monospace, var(--font-family);">${formatNumber(item.loanAmount || 0)} ฿</span></td>
-                <td style="text-align: right;"><span style="font-weight: 600; color: #059669; font-size: 0.92rem; font-family: monospace, var(--font-family);">${formatNumber(item.repaidAmount || 0)} ฿</span></td>
+                <td style="text-align: right;">
+                    <span style="font-weight: 700; color: #4f46e5; font-size: 0.95rem; font-family: monospace, var(--font-family);">${formatNumber(item.loanAmount || 0)} ฿</span>
+                    ${loanChannelPill}
+                </td>
+                <td style="text-align: right;">
+                    <span style="font-weight: 600; color: #059669; font-size: 0.92rem; font-family: monospace, var(--font-family);">${formatNumber(item.repaidAmount || 0)} ฿</span>
+                    ${repaidChannelHtml}
+                </td>
                 <td style="text-align: right;"><span style="font-weight: 700; color: ${remainingColor}; font-size: 0.95rem; font-family: monospace, var(--font-family);">${formatNumber(item.remainingAmount || 0)} ฿</span></td>
                 <td style="text-align: center;">
                     <span style="font-size: 0.82rem; color: #334155; font-weight: 500;">${dueDateStr}</span>
@@ -5080,15 +5455,16 @@ document.addEventListener('DOMContentLoaded', () => {
         const today = new Date().toISOString().split('T')[0];
         const borrowers = await getExistingBorrowers();
         const borrowerDatalistOptions = borrowers.map(b => `<option value="${escapeHtml(b.name)}">${b.phone ? `เบอร์: ${escapeHtml(b.phone)}` : ''}</option>`).join('');
+        const defaultStaffName = (typeof currentUser !== 'undefined' && currentUser && currentUser.staffName) ? currentUser.staffName : '';
 
         const { value: formValues } = await Swal.fire({
-            width: 520,
+            width: 540,
             background: '#ffffff',
             showCloseButton: false,
             html: `
                 <div style="text-align: left; font-family: var(--font-family, sans-serif);">
                     <!-- Header -->
-                    <div style="display: flex; align-items: center; justify-content: space-between; padding-bottom: 14px; border-bottom: 1px solid #f1f5f9; margin-bottom: 14px;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; padding-bottom: 14px; border-bottom: 1px solid #f1f5f9; margin-bottom: 12px;">
                         <div style="display: flex; align-items: center; gap: 12px;">
                             <div style="width: 42px; height: 42px; border-radius: 12px; background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%); color: #ffffff; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(99, 102, 241, 0.28); flex-shrink: 0;">
                                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -5103,27 +5479,43 @@ document.addEventListener('DOMContentLoaded', () => {
                                 <div style="font-size: 0.78rem; color: #64748b; margin-top: 2px;">บันทึกรายการเงินยืมออกจากระบบ</div>
                             </div>
                         </div>
-                        <span style="font-size: 0.72rem; font-weight: 600; color: #6366f1; background: #eef2ff; padding: 4px 10px; border-radius: 20px; border: 1px solid #c7d2fe;">EASY CARE</span>
+                        <span id="swalLoanModeBadge" style="font-size: 0.72rem; font-weight: 700; color: #15803d; background: #dcfce7; padding: 4px 10px; border-radius: 20px; border: 1px solid #bbf7d0;">💵 จ่ายเงินสด</span>
                     </div>
 
                     <!-- EASY.CARE Received Funds Banner -->
-                    <div style="background: linear-gradient(135deg, rgba(16, 185, 129, 0.09) 0%, rgba(5, 150, 105, 0.04) 100%); border: 1.5px solid rgba(16, 185, 129, 0.25); border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between;">
-                        <div style="display: flex; align-items: center; gap: 10px;">
-                            <div style="width: 34px; height: 34px; border-radius: 8px; background: #dcfce7; color: #15803d; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <rect x="2" y="6" width="20" height="12" rx="2"></rect>
-                                    <circle cx="12" cy="12" r="2"></circle>
-                                    <path d="M6 12h.01M18 12h.01"></path>
-                                </svg>
+                    <div style="background: linear-gradient(135deg, rgba(16, 185, 129, 0.09) 0%, rgba(5, 150, 105, 0.04) 100%); border: 1.5px solid rgba(16, 185, 129, 0.25); border-radius: 10px; padding: 10px 14px; margin-bottom: 12px;">
+                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+                            <div style="display: flex; align-items: center; gap: 10px;">
+                                <div style="width: 34px; height: 34px; border-radius: 8px; background: #dcfce7; color: #15803d; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <rect x="2" y="6" width="20" height="12" rx="2"></rect>
+                                        <circle cx="12" cy="12" r="2"></circle>
+                                        <path d="M6 12h.01M18 12h.01"></path>
+                                    </svg>
+                                </div>
+                                <div>
+                                    <div style="font-size: 0.76rem; color: #64748b; font-weight: 500;">ยอดเงินสดที่มีทั้งหมด: <span style="font-weight: 700; color: ${easyCareTotalReceived < 0 ? '#ef4444' : '#1e293b'};">${formatNumber(easyCareTotalReceived)} ฿</span> (หักรายจ่ายเคลมและบริหารแล้ว)</div>
+                                    <div style="font-size: 0.82rem; font-weight: 700; color: ${easyCareAvailableFunds < 0 ? '#e11d48' : '#15803d'};">คงเหลือหลังหักเงินยืม</div>
+                                </div>
                             </div>
-                            <div>
-                                <div style="font-size: 0.76rem; color: #64748b; font-weight: 500;">ยอดเงินสดที่มีทั้งหมด: <span style="font-weight: 700; color: ${easyCareTotalReceived < 0 ? '#ef4444' : '#1e293b'};">${formatNumber(easyCareTotalReceived)} ฿</span> (หักรายจ่ายเคลมและบริหารแล้ว)</div>
-                                <div style="font-size: 0.82rem; font-weight: 700; color: ${easyCareAvailableFunds < 0 ? '#e11d48' : '#15803d'};">คงเหลือหลังหักเงินยืม</div>
+                            <div style="text-align: right;">
+                                <div style="font-size: 1.15rem; font-weight: 800; color: ${easyCareAvailableFunds < 0 ? '#e11d48' : '#059669'}; font-family: monospace, var(--font-family);">${formatNumber(easyCareAvailableFunds)} ฿</div>
                             </div>
                         </div>
-                        <div style="text-align: right;">
-                            <div style="font-size: 1.15rem; font-weight: 800; color: ${easyCareAvailableFunds < 0 ? '#e11d48' : '#059669'}; font-family: monospace, var(--font-family);">${formatNumber(easyCareAvailableFunds)} ฿</div>
+                        <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; padding-top: 6px; border-top: 1px dashed rgba(16, 185, 129, 0.25);">
+                            <span class="finance-channel-pill-cash" style="${easyCareAvailableCashFunds < 0 ? 'background: #fee2e2; color: #b91c1c; border-color: #fecaca;' : ''}">💵 เงินสดคงเหลือ ${formatNumber(easyCareAvailableCashFunds)} ฿</span>
+                            <span class="finance-channel-pill-transfer" style="${easyCareAvailableTransferFunds < 0 ? 'background: #fee2e2; color: #b91c1c; border-color: #fecaca;' : ''}">🏦 เงินโอนคงเหลือ ${formatNumber(easyCareAvailableTransferFunds)} ฿</span>
                         </div>
+                    </div>
+
+                    <!-- Mode Switcher: Cash vs Transfer -->
+                    <div class="finance-channel-segmented">
+                        <button type="button" id="swalLoanModeCash" class="finance-channel-seg-btn is-active-cash">
+                            💵 จ่ายเป็นเงินสด
+                        </button>
+                        <button type="button" id="swalLoanModeTransfer" class="finance-channel-seg-btn">
+                            🏦 โอนเงินเข้าบัญชี
+                        </button>
                     </div>
 
                     <!-- Row 1: Borrower Name & Phone -->
@@ -5165,6 +5557,26 @@ document.addEventListener('DOMContentLoaded', () => {
                     <!-- Live Amount Formatted Text -->
                     <div id="swalLoanAmountPreviewText" style="text-align: right; font-size: 0.8rem; color: #6366f1; font-weight: 600; min-height: 16px; margin-bottom: 10px;"></div>
 
+                    <!-- Row 2.5: Channel & Cash Receiver / Bank Account -->
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px;">
+                        <div>
+                            <label style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
+                                ช่องทางการจ่ายเงิน
+                            </label>
+                            <select id="swalLoanChannel" style="width: 100%; height: 38px; padding: 0 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 0.86rem; color: #1e293b; outline: none; box-sizing: border-box; background: #fff;">
+                                <option value="เงินสด" selected>💵 เงินสด</option>
+                                <option value="โอนเงินเข้าบัญชี">🏦 โอนเงินเข้าบัญชี</option>
+                                <option value="เช็คธนาคาร">📝 เช็คธนาคาร</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label id="swalLoanAccountLabel" style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
+                                <span>ผู้ส่งมอบเงินสด / สถานที่จ่าย</span>
+                            </label>
+                            <input type="text" id="swalLoanAccount" value="${escapeHtml(defaultStaffName)}" placeholder="เช่น ชื่อผู้จ่ายเงินสด / สาขา" style="width: 100%; height: 38px; padding: 0 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 0.86rem; color: #1e293b; outline: none; box-sizing: border-box;">
+                        </div>
+                    </div>
+
                     <!-- Row 3: Date & Due Date -->
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px;">
                         <div>
@@ -5193,9 +5605,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     <!-- Row 5: Slip Upload Box -->
                     <div style="margin-bottom: 4px;">
-                        <label style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
+                        <label id="swalLoanSlipLabel" style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-                            สลิป / เอกสารหลักฐานการจ่ายเงิน <span style="font-weight: 400; color: #94a3b8; font-size: 0.72rem;">(ถ้ามี)</span>
+                            <span>รูปใบรับเงินสด / หลักฐานการจ่ายเงินสด</span> <span style="font-weight: 400; color: #94a3b8; font-size: 0.72rem;">(ถ้ามี - ไม่บังคับ)</span>
                         </label>
                         <div id="swalLoanUploadBox" style="border: 1.5px dashed #cbd5e1; border-radius: 10px; padding: 10px 14px; background: #f8fafc; cursor: pointer; transition: all 0.2s ease; display: flex; align-items: center; justify-content: space-between;" onclick="document.getElementById('swalLoanSlipFile').click();" onmouseover="this.style.borderColor='#6366f1'; this.style.background='#eef2ff';" onmouseout="this.style.borderColor='#cbd5e1'; this.style.background='#f8fafc';">
                             <input type="file" id="swalLoanSlipFile" accept="image/*" style="display: none;">
@@ -5205,8 +5617,8 @@ document.addEventListener('DOMContentLoaded', () => {
                                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
                                 </div>
                                 <div style="text-align: left; flex-grow: 1;">
-                                    <div style="font-size: 0.82rem; font-weight: 600; color: #334155;">คลิกเพื่อแนบสลิปการจ่ายเงิน</div>
-                                    <div style="font-size: 0.72rem; color: #94a3b8;">รองรับรูปถ่ายสลิปโอนเงิน หรือใบรับเงิน</div>
+                                    <div id="swalLoanUploadHintTitle" style="font-size: 0.82rem; font-weight: 600; color: #334155;">คลิกเพื่อแนบใบรับเงินสด / รูปหลักฐาน</div>
+                                    <div id="swalLoanUploadHintSub" style="font-size: 0.72rem; color: #94a3b8;">รูปถ่ายใบรับเงิน หรือหลักฐานการส่งมอบเงินสด (แนบหรือไม่แนบก็ได้)</div>
                                 </div>
                                 <span style="font-size: 0.75rem; font-weight: 600; color: #475569; background: #e2e8f0; padding: 4px 10px; border-radius: 6px; flex-shrink: 0;">เลือกไฟล์</span>
                             </div>
@@ -5227,7 +5639,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
             `,
             showCancelButton: true,
-            confirmButtonText: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px; margin-right: 6px;"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg> บันทึกการให้ยืมเงิน',
+            confirmButtonText: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px; margin-right: 6px;"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg> <span id="swalLoanConfirmBtnText">บันทึกการให้ยืม (เงินสด)</span>',
             cancelButtonText: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px; margin-right: 6px;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg> ยกเลิก',
             focusConfirm: false,
             buttonsStyling: false,
@@ -5239,6 +5651,61 @@ document.addEventListener('DOMContentLoaded', () => {
                 cancelButton: 'swal-hq-cancel-btn'
             },
             didOpen: () => {
+                const channelSelect = document.getElementById('swalLoanChannel');
+                const modeCashBtn = document.getElementById('swalLoanModeCash');
+                const modeTransferBtn = document.getElementById('swalLoanModeTransfer');
+                const accountInput = document.getElementById('swalLoanAccount');
+
+                const syncLoanChannelMode = () => {
+                    const ch = channelSelect ? channelSelect.value : 'เงินสด';
+                    const isCash = ch === 'เงินสด';
+                    if (modeCashBtn) modeCashBtn.className = `finance-channel-seg-btn ${isCash ? 'is-active-cash' : ''}`;
+                    if (modeTransferBtn) modeTransferBtn.className = `finance-channel-seg-btn ${!isCash ? 'is-active-transfer' : ''}`;
+
+                    const badgeEl = document.getElementById('swalLoanModeBadge');
+                    if (badgeEl) {
+                        badgeEl.textContent = isCash ? '💵 จ่ายเงินสด' : (ch === 'เช็คธนาคาร' ? '📝 เช็ค' : '🏦 โอนเงิน');
+                        badgeEl.style.color = isCash ? '#15803d' : '#0369a1';
+                        badgeEl.style.background = isCash ? '#dcfce7' : '#e0f2fe';
+                        badgeEl.style.borderColor = isCash ? '#bbf7d0' : '#bae6fd';
+                    }
+                    const accLbl = document.querySelector('#swalLoanAccountLabel span');
+                    if (accLbl) accLbl.textContent = isCash ? 'ผู้ส่งมอบเงินสด / สถานที่จ่าย' : 'บัญชี / ธนาคารที่โอนจ่าย';
+                    const slipLbl = document.querySelector('#swalLoanSlipLabel span');
+                    if (slipLbl) slipLbl.textContent = isCash ? 'รูปใบรับเงินสด / หลักฐานการจ่ายเงินสด' : 'สลิป / เอกสารหลักฐานการโอนเงิน';
+                    const hintTitle = document.getElementById('swalLoanUploadHintTitle');
+                    if (hintTitle) hintTitle.textContent = isCash ? 'คลิกเพื่อแนบใบรับเงินสด / รูปหลักฐาน' : 'คลิกเพื่อแนบสลิปการโอนเงิน';
+                    const hintSub = document.getElementById('swalLoanUploadHintSub');
+                    if (hintSub) hintSub.textContent = isCash ? 'รูปถ่ายใบรับเงิน หรือหลักฐานการส่งมอบเงินสด (แนบหรือไม่แนบก็ได้)' : 'รองรับรูปถ่ายสลิปโอนเงินจากแอปธนาคาร';
+                    const confirmBtnText = document.getElementById('swalLoanConfirmBtnText');
+                    if (confirmBtnText) confirmBtnText.textContent = isCash ? 'บันทึกการให้ยืม (เงินสด)' : 'บันทึกการให้ยืม (โอนเงิน)';
+
+                    if (accountInput) {
+                        accountInput.placeholder = isCash ? 'เช่น ชื่อผู้จ่ายเงินสด / สาขา' : 'เช่น กสิกรไทย / บัญชีผู้รับโอน';
+                        if (isCash) {
+                            if (!accountInput.value.trim() && defaultStaffName) accountInput.value = defaultStaffName;
+                        } else if (defaultStaffName && accountInput.value.trim() === defaultStaffName) {
+                            accountInput.value = '';
+                        }
+                    }
+                };
+
+                if (modeCashBtn) {
+                    modeCashBtn.addEventListener('click', () => {
+                        if (channelSelect) channelSelect.value = 'เงินสด';
+                        syncLoanChannelMode();
+                    });
+                }
+                if (modeTransferBtn) {
+                    modeTransferBtn.addEventListener('click', () => {
+                        if (channelSelect) channelSelect.value = 'โอนเงินเข้าบัญชี';
+                        syncLoanChannelMode();
+                    });
+                }
+                if (channelSelect) {
+                    channelSelect.addEventListener('change', syncLoanChannelMode);
+                }
+
                 const borrowerInput = document.getElementById('swalLoanBorrower');
                 const phoneInput = document.getElementById('swalLoanPhone');
                 if (borrowerInput) {
@@ -5256,23 +5723,39 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 const amountInput = document.getElementById('swalLoanAmount');
                 const previewText = document.getElementById('swalLoanAmountPreviewText');
-                if (amountInput && previewText) {
-                    amountInput.addEventListener('input', () => {
-                        const val = parseFloat(amountInput.value);
-                        if (!isNaN(val) && val > 0) {
-                            const formatted = val.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-                            const fundLimit = easyCareAvailableFunds;
-                            if (val > fundLimit) {
-                                previewText.innerHTML = `ยอดเงินให้ยืม: ${formatted} บาท <span style="color: #ef4444; font-weight: 700; display: block; margin-top: 3px;">⚠️ คำเตือน: ยอดที่ขอยืมมากกว่ายอดคงเหลือหลังหักเงินยืม (${formatNumber(fundLimit)} ฿)</span>`;
-                            } else {
-                                previewText.textContent = `ยอดเงินให้ยืม: ${formatted} บาท`;
-                                previewText.style.color = '#6366f1';
-                            }
-                        } else {
-                            previewText.textContent = '';
+                const updateLoanAmountPreview = () => {
+                    if (!amountInput || !previewText) return;
+                    const val = parseFloat(amountInput.value);
+                    if (!isNaN(val) && val > 0) {
+                        const formatted = val.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                        const isCash = !channelSelect || channelSelect.value === 'เงินสด';
+                        const poolLimit = isCash ? easyCareAvailableCashFunds : easyCareAvailableTransferFunds;
+                        const poolLabel = isCash ? 'เงินสดคงเหลือ' : 'เงินโอนคงเหลือ';
+                        const warnings = [];
+                        if (val > easyCareAvailableFunds) {
+                            warnings.push(`มากกว่ายอดคงเหลือรวม (${formatNumber(easyCareAvailableFunds)} ฿)`);
                         }
-                    });
+                        if (val > poolLimit) {
+                            warnings.push(`มากกว่า${poolLabel} (${formatNumber(poolLimit)} ฿)`);
+                        }
+                        if (warnings.length > 0) {
+                            previewText.innerHTML = `ยอดเงินให้ยืม: ${formatted} บาท <span style="color: #ef4444; font-weight: 700; display: block; margin-top: 3px;">⚠️ คำเตือน: ${warnings.join(' และ ')}</span>`;
+                        } else {
+                            previewText.textContent = `ยอดเงินให้ยืม (${isCash ? 'เงินสด' : 'โอนเงิน'}): ${formatted} บาท`;
+                            previewText.style.color = '#6366f1';
+                        }
+                    } else {
+                        previewText.textContent = '';
+                    }
+                };
+                if (amountInput && previewText) {
+                    amountInput.addEventListener('input', updateLoanAmountPreview);
                 }
+                if (channelSelect) {
+                    channelSelect.addEventListener('change', updateLoanAmountPreview);
+                }
+                if (modeCashBtn) modeCashBtn.addEventListener('click', updateLoanAmountPreview);
+                if (modeTransferBtn) modeTransferBtn.addEventListener('click', updateLoanAmountPreview);
 
                 const fileInput = document.getElementById('swalLoanSlipFile');
                 const placeholder = document.getElementById('swalLoanUploadPlaceholder');
@@ -5303,6 +5786,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 const borrowerName = (document.getElementById('swalLoanBorrower') || {}).value?.trim();
                 const borrowerPhone = (document.getElementById('swalLoanPhone') || {}).value?.trim();
                 const loanAmount = parseFloat((document.getElementById('swalLoanAmount') || {}).value);
+                const channel = (document.getElementById('swalLoanChannel') || {}).value || 'เงินสด';
+                const accountVal = (document.getElementById('swalLoanAccount') || {}).value?.trim() || '';
+                const isCash = channel === 'เงินสด';
+                const cashReceiver = isCash ? accountVal : '';
+                const bankAccount = isCash ? '' : accountVal;
                 const loanDate = (document.getElementById('swalLoanDate') || {}).value;
                 const dueDate = (document.getElementById('swalLoanDueDate') || {}).value;
                 const reason = (document.getElementById('swalLoanReason') || {}).value?.trim();
@@ -5328,6 +5816,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 return {
                     borrowerName, borrowerPhone, loanAmount,
+                    channel, cashReceiver, bankAccount,
                     loanDate, dueDate, reason, file
                 };
             }
@@ -5357,6 +5846,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 borrowerName: formValues.borrowerName,
                 borrowerPhone: formValues.borrowerPhone,
                 loanAmount: formValues.loanAmount,
+                channel: formValues.channel,
+                cashReceiver: formValues.cashReceiver,
+                bankAccount: formValues.bankAccount,
                 loanDate: formValues.loanDate,
                 dueDate: formValues.dueDate || null,
                 reason: formValues.reason,
@@ -5386,7 +5878,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    window.showRepayLoanModal = async function(id) {
+    window.showRepayLoanModal = async function(id, defaultChannel = 'เงินสด') {
         let loan = (Array.isArray(currentLoans) ? currentLoans : []).find(it => it._id === id);
         if (!loan) {
             try {
@@ -5413,27 +5905,41 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const today = new Date().toISOString().split('T')[0];
         const nextRepayNo = (loan.repayments ? loan.repayments.length : 0) + 1;
+        const initChannel = defaultChannel || 'เงินสด';
+        const isInitCash = initChannel === 'เงินสด';
+        const defaultStaffName = (typeof currentUser !== 'undefined' && currentUser && currentUser.staffName) ? currentUser.staffName : '';
+        const initAccountVal = isInitCash ? defaultStaffName : 'บัญชีบริษัท EasyCare';
 
         const { value: formValues } = await Swal.fire({
-            width: 520,
+            width: 540,
             background: '#ffffff',
             showCloseButton: false,
             html: `
                 <div style="text-align: left; font-family: var(--font-family, sans-serif);">
                     <!-- Header -->
-                    <div style="display: flex; align-items: center; justify-content: space-between; padding-bottom: 14px; border-bottom: 1px solid #f1f5f9; margin-bottom: 14px;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; padding-bottom: 14px; border-bottom: 1px solid #f1f5f9; margin-bottom: 12px;">
                         <div style="display: flex; align-items: center; gap: 12px;">
-                            <div style="width: 42px; height: 42px; border-radius: 12px; background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: #ffffff; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.28); flex-shrink: 0;">
+                            <div id="swalRepayHeaderIcon" style="width: 42px; height: 42px; border-radius: 12px; background: ${isInitCash ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)' : 'linear-gradient(135deg, #0d9488 0%, #0284c7 100%)'}; color: #ffffff; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.28); flex-shrink: 0;">
                                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                                     <polyline points="20 6 9 17 4 12"></polyline>
                                 </svg>
                             </div>
                             <div>
-                                <div style="font-size: 1.15rem; font-weight: 700; color: #0f172a; line-height: 1.25;">บันทึกรับชำระคืนเงินยืม</div>
+                                <div id="swalRepayTitle" style="font-size: 1.15rem; font-weight: 700; color: #0f172a; line-height: 1.25;">${isInitCash ? 'บันทึกรับชำระคืนด้วยเงินสด' : 'บันทึกรับชำระคืนเงินยืม'}</div>
                                 <div style="font-size: 0.78rem; color: #64748b; margin-top: 2px;">สัญญา ${escapeHtml(loan.loanNumber)} • ${escapeHtml(loan.borrowerName)}</div>
                             </div>
                         </div>
-                        <span style="font-size: 0.72rem; font-weight: 600; color: #059669; background: #dcfce7; padding: 4px 10px; border-radius: 20px; border: 1px solid #bbf7d0;">งวดที่ ${nextRepayNo}</span>
+                        <span id="swalRepayModeBadge" style="font-size: 0.72rem; font-weight: 700; color: ${isInitCash ? '#15803d' : '#0369a1'}; background: ${isInitCash ? '#dcfce7' : '#e0f2fe'}; padding: 4px 10px; border-radius: 20px; border: 1px solid ${isInitCash ? '#bbf7d0' : '#bae6fd'};">${isInitCash ? '💵 เงินสด' : '🏦 โอนเงิน'} • งวด ${nextRepayNo}</span>
+                    </div>
+
+                    <!-- Mode Switcher: Cash vs Transfer -->
+                    <div class="finance-channel-segmented">
+                        <button type="button" id="swalRepayModeCash" class="finance-channel-seg-btn ${isInitCash ? 'is-active-cash' : ''}">
+                            💵 ชำระคืนด้วยเงินสด
+                        </button>
+                        <button type="button" id="swalRepayModeTransfer" class="finance-channel-seg-btn ${!isInitCash ? 'is-active-transfer' : ''}">
+                            🏦 โอนเงินเข้าบัญชี
+                        </button>
                     </div>
 
                     <!-- Outstanding Balance Ribbon -->
@@ -5448,9 +5954,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     <!-- Row 1: Amount & Date -->
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 6px;">
                         <div>
-                            <label style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
+                            <label id="swalRepayAmountLabel" style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
-                                ยอดเงินที่ชำระคืน (บาท) <span style="color: #ef4444;">*</span>
+                                <span>${isInitCash ? 'ยอดเงินสดที่รับคืน (บาท)' : 'ยอดเงินที่ชำระคืน (บาท)'}</span> <span style="color: #ef4444;">*</span>
                             </label>
                             <div style="position: relative;">
                                 <input type="number" id="swalRepayAmount" value="${loan.remainingAmount}" min="1" max="${loan.remainingAmount}" step="0.01" style="width: 100%; height: 38px; padding: 0 30px 0 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem; font-weight: 700; color: #059669; outline: none; box-sizing: border-box;" onfocus="this.style.borderColor='#10b981';" onblur="this.style.borderColor='#cbd5e1';">
@@ -5459,9 +5965,9 @@ document.addEventListener('DOMContentLoaded', () => {
                         </div>
 
                         <div>
-                            <label style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
+                            <label id="swalRepayDateLabel" style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-                                วันที่รับคืน <span style="color: #ef4444;">*</span>
+                                <span>${isInitCash ? 'วันที่รับเงินสดคืน' : 'วันที่รับคืน'}</span> <span style="color: #ef4444;">*</span>
                             </label>
                             <input type="date" id="swalRepayDate" value="${today}" style="width: 100%; height: 38px; padding: 0 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 0.86rem; color: #1e293b; outline: none; box-sizing: border-box;">
                         </div>
@@ -5472,24 +5978,24 @@ document.addEventListener('DOMContentLoaded', () => {
                         ✓ ชำระครบ 100% ปิดยอดสัญญา
                     </div>
 
-                    <!-- Row 2: Channel & Destination Account -->
+                    <!-- Row 2: Channel & Destination Account / Cash Receiver -->
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px;">
                         <div>
                             <label style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
                                 ช่องทางการรับเงิน
                             </label>
                             <select id="swalRepayChannel" style="width: 100%; height: 38px; padding: 0 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 0.86rem; color: #1e293b; outline: none; box-sizing: border-box; background: #fff;">
-                                <option value="โอนเงินเข้าบัญชี" selected>โอนเงินเข้าบัญชี</option>
-                                <option value="เงินสด">เงินสด</option>
-                                <option value="เช็คธนาคาร">เช็คธนาคาร</option>
-                                <option value="อื่นๆ">อื่นๆ</option>
+                                <option value="เงินสด" ${initChannel === 'เงินสด' ? 'selected' : ''}>💵 เงินสด</option>
+                                <option value="โอนเงินเข้าบัญชี" ${initChannel === 'โอนเงินเข้าบัญชี' ? 'selected' : ''}>🏦 โอนเงินเข้าบัญชี</option>
+                                <option value="เช็คธนาคาร" ${initChannel === 'เช็คธนาคาร' ? 'selected' : ''}>📝 เช็คธนาคาร</option>
+                                <option value="อื่นๆ" ${initChannel === 'อื่นๆ' ? 'selected' : ''}>อื่นๆ</option>
                             </select>
                         </div>
                         <div>
-                            <label style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
-                                บัญชี / ธนาคารที่รับเงิน
+                            <label id="swalRepayBankLabel" style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
+                                <span>${isInitCash ? 'ผู้รับเงินสด / สถานที่รับเงิน' : 'บัญชี / ธนาคารที่รับเงิน'}</span>
                             </label>
-                            <input type="text" id="swalRepayBankAccount" placeholder="เช่น บัญชีบริษัท EasyCare หรือ เงินสด" value="บัญชีบริษัท EasyCare" style="width: 100%; height: 38px; padding: 0 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 0.86rem; color: #1e293b; outline: none; box-sizing: border-box;">
+                            <input type="text" id="swalRepayBankAccount" placeholder="${isInitCash ? 'เช่น ชื่อพนักงานรับเงินสด / เคาน์เตอร์สาขา' : 'เช่น บัญชีบริษัท EasyCare'}" value="${escapeHtml(initAccountVal)}" style="width: 100%; height: 38px; padding: 0 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 0.86rem; color: #1e293b; outline: none; box-sizing: border-box;">
                         </div>
                     </div>
 
@@ -5501,11 +6007,11 @@ document.addEventListener('DOMContentLoaded', () => {
                         <input type="text" id="swalRepayRemark" value="ชำระคืนเงินยืมงวดที่ ${nextRepayNo}" placeholder="ระบุหมายเหตุ (ถ้ามี)" style="width: 100%; height: 38px; padding: 0 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 0.86rem; color: #1e293b; outline: none; box-sizing: border-box;">
                     </div>
 
-                    <!-- Row 4: Slip Upload Box -->
+                    <!-- Row 4: Slip / Receipt Upload Box -->
                     <div style="margin-bottom: 4px;">
-                        <label style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
+                        <label id="swalRepaySlipLabel" style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-                            สลิปหลักฐานการรับเงิน <span style="font-weight: 400; color: #94a3b8; font-size: 0.72rem;">(ถ้ามี)</span>
+                            <span>${isInitCash ? 'รูปหลักฐานการรับเงินสด / ใบรับเงิน' : 'สลิปหลักฐานการรับเงิน'}</span> <span style="font-weight: 400; color: #94a3b8; font-size: 0.72rem;">(ถ้ามี - ไม่บังคับ)</span>
                         </label>
                         <div id="swalRepayUploadBox" style="border: 1.5px dashed #cbd5e1; border-radius: 10px; padding: 10px 14px; background: #f8fafc; cursor: pointer; transition: all 0.2s ease; display: flex; align-items: center; justify-content: space-between;" onclick="document.getElementById('swalRepaySlipFile').click();" onmouseover="this.style.borderColor='#10b981'; this.style.background='#f0fdf4';" onmouseout="this.style.borderColor='#cbd5e1'; this.style.background='#f8fafc';">
                             <input type="file" id="swalRepaySlipFile" accept="image/*" style="display: none;">
@@ -5515,8 +6021,8 @@ document.addEventListener('DOMContentLoaded', () => {
                                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
                                 </div>
                                 <div style="text-align: left; flex-grow: 1;">
-                                    <div style="font-size: 0.82rem; font-weight: 600; color: #334155;">คลิกเพื่ออัปโหลดสลิปการคืนเงิน</div>
-                                    <div style="font-size: 0.72rem; color: #94a3b8;">สลิปโอนเงิน หรือรูปถ่ายใบรับเงิน</div>
+                                    <div id="swalRepayUploadHintTitle" style="font-size: 0.82rem; font-weight: 600; color: #334155;">${isInitCash ? 'คลิกเพื่อแนบรูปใบรับเงินสด / รูปส่งมอบ' : 'คลิกเพื่ออัปโหลดสลิปการคืนเงิน'}</div>
+                                    <div id="swalRepayUploadHintSub" style="font-size: 0.72rem; color: #94a3b8;">${isInitCash ? 'รูปถ่ายใบรับเงิน หรือหลักฐานการรับเงินสด (แนบหรือไม่แนบก็ได้)' : 'สลิปโอนเงิน หรือรูปถ่ายใบรับเงิน'}</div>
                                 </div>
                                 <span style="font-size: 0.75rem; font-weight: 600; color: #475569; background: #e2e8f0; padding: 4px 10px; border-radius: 6px; flex-shrink: 0;">เลือกไฟล์</span>
                             </div>
@@ -5537,7 +6043,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
             `,
             showCancelButton: true,
-            confirmButtonText: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px; margin-right: 6px;"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg> บันทึกการรับชำระคืน',
+            confirmButtonText: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px; margin-right: 6px;"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg> <span id="swalRepayConfirmBtnText">${isInitCash ? 'บันทึกรับคืนเงินสด' : 'บันทึกการรับชำระคืน'}</span>`,
             cancelButtonText: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px; margin-right: 6px;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg> ยกเลิก',
             focusConfirm: false,
             buttonsStyling: false,
@@ -5549,6 +6055,80 @@ document.addEventListener('DOMContentLoaded', () => {
                 cancelButton: 'swal-hq-cancel-btn'
             },
             didOpen: () => {
+                const channelSelect = document.getElementById('swalRepayChannel');
+                const modeCashBtn = document.getElementById('swalRepayModeCash');
+                const modeTransferBtn = document.getElementById('swalRepayModeTransfer');
+                const bankInput = document.getElementById('swalRepayBankAccount');
+
+                const syncRepayChannelMode = () => {
+                    const ch = channelSelect ? channelSelect.value : 'เงินสด';
+                    const isCash = ch === 'เงินสด';
+                    if (modeCashBtn) modeCashBtn.className = `finance-channel-seg-btn ${isCash ? 'is-active-cash' : ''}`;
+                    if (modeTransferBtn) modeTransferBtn.className = `finance-channel-seg-btn ${!isCash ? 'is-active-transfer' : ''}`;
+
+                    const titleEl = document.getElementById('swalRepayTitle');
+                    if (titleEl) titleEl.textContent = isCash ? 'บันทึกรับชำระคืนด้วยเงินสด' : 'บันทึกรับชำระคืนเงินยืม';
+                    const badgeEl = document.getElementById('swalRepayModeBadge');
+                    if (badgeEl) {
+                        badgeEl.textContent = `${isCash ? '💵 เงินสด' : (ch === 'เช็คธนาคาร' ? '📝 เช็ค' : '🏦 โอนเงิน')} • งวด ${nextRepayNo}`;
+                        badgeEl.style.color = isCash ? '#15803d' : '#0369a1';
+                        badgeEl.style.background = isCash ? '#dcfce7' : '#e0f2fe';
+                        badgeEl.style.borderColor = isCash ? '#bbf7d0' : '#bae6fd';
+                    }
+                    const headerIcon = document.getElementById('swalRepayHeaderIcon');
+                    if (headerIcon) {
+                        headerIcon.style.background = isCash
+                            ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)'
+                            : 'linear-gradient(135deg, #0d9488 0%, #0284c7 100%)';
+                    }
+                    const amtLbl = document.querySelector('#swalRepayAmountLabel span');
+                    if (amtLbl) amtLbl.textContent = isCash ? 'ยอดเงินสดที่รับคืน (บาท)' : 'ยอดเงินที่ชำระคืน (บาท)';
+                    const dateLbl = document.querySelector('#swalRepayDateLabel span');
+                    if (dateLbl) dateLbl.textContent = isCash ? 'วันที่รับเงินสดคืน' : 'วันที่รับคืน';
+                    const bankLbl = document.querySelector('#swalRepayBankLabel span');
+                    if (bankLbl) bankLbl.textContent = isCash ? 'ผู้รับเงินสด / สถานที่รับเงิน' : 'บัญชี / ธนาคารที่รับเงิน';
+                    const slipLbl = document.querySelector('#swalRepaySlipLabel span');
+                    if (slipLbl) slipLbl.textContent = isCash ? 'รูปหลักฐานการรับเงินสด / ใบรับเงิน' : 'สลิปหลักฐานการรับเงิน';
+                    const hintTitle = document.getElementById('swalRepayUploadHintTitle');
+                    if (hintTitle) hintTitle.textContent = isCash ? 'คลิกเพื่อแนบรูปใบรับเงินสด / รูปส่งมอบ' : 'คลิกเพื่ออัปโหลดสลิปการคืนเงิน';
+                    const hintSub = document.getElementById('swalRepayUploadHintSub');
+                    if (hintSub) hintSub.textContent = isCash ? 'รูปถ่ายใบรับเงิน หรือหลักฐานการรับเงินสด (แนบหรือไม่แนบก็ได้)' : 'สลิปโอนเงิน หรือรูปถ่ายใบรับเงิน';
+                    const confirmBtnText = document.getElementById('swalRepayConfirmBtnText');
+                    if (confirmBtnText) confirmBtnText.textContent = isCash ? 'บันทึกรับคืนเงินสด' : 'บันทึกการรับชำระคืน';
+
+                    if (bankInput) {
+                        bankInput.placeholder = isCash ? 'เช่น ชื่อพนักงานรับเงินสด / เคาน์เตอร์สาขา' : 'เช่น บัญชีบริษัท EasyCare';
+                        const cur = bankInput.value.trim();
+                        if (isCash) {
+                            if ((!cur || cur === 'บัญชีบริษัท EasyCare') && defaultStaffName) {
+                                bankInput.value = defaultStaffName;
+                            } else if (cur === 'บัญชีบริษัท EasyCare') {
+                                bankInput.value = '';
+                            }
+                        } else {
+                            if (!cur || (defaultStaffName && cur === defaultStaffName)) {
+                                bankInput.value = 'บัญชีบริษัท EasyCare';
+                            }
+                        }
+                    }
+                };
+
+                if (modeCashBtn) {
+                    modeCashBtn.addEventListener('click', () => {
+                        if (channelSelect) channelSelect.value = 'เงินสด';
+                        syncRepayChannelMode();
+                    });
+                }
+                if (modeTransferBtn) {
+                    modeTransferBtn.addEventListener('click', () => {
+                        if (channelSelect) channelSelect.value = 'โอนเงินเข้าบัญชี';
+                        syncRepayChannelMode();
+                    });
+                }
+                if (channelSelect) {
+                    channelSelect.addEventListener('change', syncRepayChannelMode);
+                }
+
                 const amountInput = document.getElementById('swalRepayAmount');
                 const statusBanner = document.getElementById('swalRepayStatusBanner');
                 if (amountInput && statusBanner) {
@@ -5596,8 +6176,11 @@ document.addEventListener('DOMContentLoaded', () => {
             preConfirm: () => {
                 const amount = parseFloat((document.getElementById('swalRepayAmount') || {}).value);
                 const repaymentDate = (document.getElementById('swalRepayDate') || {}).value;
-                const channel = (document.getElementById('swalRepayChannel') || {}).value || 'โอนเงินเข้าบัญชี';
-                const bankAccount = (document.getElementById('swalRepayBankAccount') || {}).value?.trim() || 'บัญชีบริษัท EasyCare';
+                const channel = (document.getElementById('swalRepayChannel') || {}).value || 'เงินสด';
+                const isCash = channel === 'เงินสด';
+                const accountVal = (document.getElementById('swalRepayBankAccount') || {}).value?.trim() || '';
+                const cashReceiver = isCash ? accountVal : '';
+                const bankAccount = isCash ? (accountVal || 'รับเงินสด') : (accountVal || 'บัญชีบริษัท EasyCare');
                 const remark = (document.getElementById('swalRepayRemark') || {}).value?.trim();
                 const fileInput = document.getElementById('swalRepaySlipFile');
                 const file = fileInput && fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
@@ -5611,11 +6194,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     return false;
                 }
                 if (!repaymentDate) {
-                    Swal.showValidationMessage('กรุณาระบุวันที่รับคืน');
+                    Swal.showValidationMessage(isCash ? 'กรุณาระบุวันที่รับเงินสดคืน' : 'กรุณาระบุวันที่รับคืน');
                     return false;
                 }
 
-                return { amount, repaymentDate, channel, bankAccount, remark, file };
+                return { amount, repaymentDate, channel, cashReceiver, bankAccount, remark, file };
             }
         });
 
@@ -5643,7 +6226,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 amount: formValues.amount,
                 repaymentDate: formValues.repaymentDate,
                 fundDestination: formValues.bankAccount || '-',
-                channel: formValues.channel || 'โอนเงินเข้าบัญชี',
+                channel: formValues.channel || 'เงินสด',
+                cashReceiver: formValues.cashReceiver || '',
                 bankAccount: formValues.bankAccount || '-',
                 remark: formValues.remark,
                 evidenceUrl,
@@ -5660,9 +6244,10 @@ document.addEventListener('DOMContentLoaded', () => {
             const data = await res.json();
             if (data.success) {
                 const updatedLoan = data.data;
+                const chLabel = formValues.channel === 'เงินสด' ? ' (เงินสด)' : '';
                 const msg = (updatedLoan.remainingAmount <= 0)
-                    ? `รับคืนเงินครบถ้วนแล้ว สัญญา ${updatedLoan.loanNumber} ปิดยอดเรียบร้อย`
-                    : `บันทึกรับคืน ${formatNumber(formValues.amount)} ฿ สำเร็จ (คงเหลือ ${formatNumber(updatedLoan.remainingAmount)} ฿)`;
+                    ? `รับคืนเงิน${chLabel}ครบถ้วนแล้ว สัญญา ${updatedLoan.loanNumber} ปิดยอดเรียบร้อย`
+                    : `บันทึกรับคืน${chLabel} ${formatNumber(formValues.amount)} ฿ สำเร็จ (คงเหลือ ${formatNumber(updatedLoan.remainingAmount)} ฿)`;
                 showAlert('success', msg);
                 fetchLoanData();
                 if (typeof fetchHqSettlementData === 'function') {
@@ -5700,15 +6285,26 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const repayments = loan.repayments || [];
-        const loanDateStr = loan.loanDate ? new Date(loan.loanDate).toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' }) : '-';
-        const dueDateStr = loan.dueDate ? new Date(loan.dueDate).toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' }) : 'ไม่ระบุ';
         const percentRepaid = loan.loanAmount > 0 ? Math.min(100, Math.round((loan.repaidAmount / loan.loanAmount) * 100)) : 0;
+        const loanChannel = loan.channel || loan.fundSource || 'เงินสด';
+        const isLoanCash = loanChannel === 'เงินสด';
+        const loanChannelBadge = isLoanCash
+            ? `<span class="finance-channel-pill-cash">💵 จ่ายเงินสด${loan.cashReceiver ? ' • ' + escapeHtml(loan.cashReceiver) : ''}</span>`
+            : `<span class="finance-channel-pill-transfer">${loanChannel === 'เช็คธนาคาร' ? '📝 เช็ค' : '🏦 โอนเงิน'}${loan.bankAccount ? ' • ' + escapeHtml(loan.bankAccount) : ''}</span>`;
+
+        let repCashTotal = 0;
+        let repTransferTotal = 0;
+        repayments.forEach(r => {
+            const isRepCash = r.channel === 'เงินสด' || (!r.channel && /เงินสด/i.test(r.fundDestination || ''));
+            if (isRepCash) repCashTotal += Number(r.amount || 0);
+            else repTransferTotal += Number(r.amount || 0);
+        });
 
         let repaymentsRowsHtml = '';
         if (repayments.length === 0) {
             repaymentsRowsHtml = `
                 <tr>
-                    <td colspan="5" style="text-align: center; padding: 24px 10px; color: #94a3b8; font-size: 0.85rem;">
+                    <td colspan="6" style="text-align: center; padding: 24px 10px; color: #94a3b8; font-size: 0.85rem;">
                         ยังไม่มีประวัติการชำระคืนเงินยืม
                     </td>
                 </tr>
@@ -5721,11 +6317,21 @@ document.addEventListener('DOMContentLoaded', () => {
                     ? `<button type="button" onclick="window.previewLoanSlip('${rUrls[0]}')" style="background: #eef2ff; color: #4f46e5; border: 1px solid #c7d2fe; border-radius: 4px; padding: 2px 7px; font-size: 0.72rem; font-weight: 600; cursor: pointer;">สลิป</button>`
                     : '<span style="color: #cbd5e1;">-</span>';
 
+                const isRepCash = r.channel === 'เงินสด' || (!r.channel && /เงินสด/i.test(r.fundDestination || ''));
+                const chName = r.channel || (isRepCash ? 'เงินสด' : 'โอนเงินเข้าบัญชี');
+                const detailLabel = isRepCash
+                    ? (r.cashReceiver || (r.fundDestination && r.fundDestination !== 'รับเงินสด' && r.fundDestination !== '-' ? r.fundDestination : ''))
+                    : (r.fundDestination && r.fundDestination !== '-' ? r.fundDestination : '');
+                const channelCellHtml = isRepCash
+                    ? `<span class="finance-channel-pill-cash" style="font-size: 0.7rem;">💵 เงินสด</span>${detailLabel ? `<div style="font-size: 0.7rem; color: #475569; margin-top: 2px;">👤 ${escapeHtml(detailLabel)}</div>` : ''}`
+                    : `<span class="finance-channel-pill-transfer" style="font-size: 0.7rem;">${chName === 'เช็คธนาคาร' ? '📝 เช็ค' : '🏦 โอนเงิน'}</span>${detailLabel ? `<div style="font-size: 0.7rem; color: #475569; margin-top: 2px;">${escapeHtml(detailLabel)}</div>` : ''}`;
+
                 return `
                     <tr style="border-bottom: 1px solid #f1f5f9;">
                         <td style="text-align: center; font-weight: 600; color: #64748b; font-size: 0.82rem; padding: 8px 6px;">#${r.repaymentNo || (idx + 1)}</td>
-                        <td style="text-align: center; font-size: 0.82rem; color: #1e293b; padding: 8px 6px;">${rDateStr}</td>
-                        <td style="text-align: right; font-weight: 700; color: #059669; font-size: 0.88rem; font-family: monospace, var(--font-family); padding: 8px 6px;">+ ${formatNumber(r.amount || 0)} ฿</td>
+                        <td style="text-align: center; font-size: 0.8rem; color: #1e293b; padding: 8px 6px;">${rDateStr}</td>
+                        <td style="text-align: right; font-weight: 700; color: #059669; font-size: 0.86rem; font-family: monospace, var(--font-family); padding: 8px 6px;">+ ${formatNumber(r.amount || 0)} ฿</td>
+                        <td style="text-align: center; padding: 8px 6px;">${channelCellHtml}</td>
                         <td style="text-align: left; font-size: 0.78rem; color: #64748b; padding: 8px 6px;">${escapeHtml(r.remark || '-')}</td>
                         <td style="text-align: center; padding: 8px 6px;">${rSlipHtml}</td>
                     </tr>
@@ -5736,7 +6342,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const canRepayNow = loan.remainingAmount > 0;
 
         Swal.fire({
-            width: 650,
+            width: 740,
             background: '#ffffff',
             showCloseButton: true,
             showConfirmButton: canRepayNow,
@@ -5754,7 +6360,7 @@ document.addEventListener('DOMContentLoaded', () => {
             html: `
                 <div style="text-align: left; font-family: var(--font-family, sans-serif);">
                     <!-- Header -->
-                    <div style="display: flex; align-items: center; justify-content: space-between; padding-bottom: 12px; border-bottom: 1px solid #f1f5f9; margin-bottom: 12px;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; padding-bottom: 12px; border-bottom: 1px solid #f1f5f9; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
                         <div style="display: flex; align-items: center; gap: 10px;">
                             <div style="width: 38px; height: 38px; border-radius: 10px; background: #eef2ff; color: #6366f1; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
                                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -5767,6 +6373,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                 <div style="font-size: 0.76rem; color: #64748b;">ผู้ยืม: <b>${escapeHtml(loan.borrowerName)}</b></div>
                             </div>
                         </div>
+                        <div>${loanChannelBadge}</div>
                     </div>
 
                     <!-- Summary Stats Box -->
@@ -5778,6 +6385,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         <div>
                             <div style="font-size: 0.74rem; color: #64748b;">คืนแล้ว (${percentRepaid}%)</div>
                             <div style="font-size: 1.05rem; font-weight: 700; color: #059669; font-family: monospace, var(--font-family);">${formatNumber(loan.repaidAmount)} ฿</div>
+                            ${repayments.length > 0 ? `<div style="display: flex; gap: 4px; flex-wrap: wrap; margin-top: 3px;"><span class="finance-channel-pill-cash" style="font-size: 0.65rem;">💵 ${formatNumber(repCashTotal)}</span><span class="finance-channel-pill-transfer" style="font-size: 0.65rem;">🏦 ${formatNumber(repTransferTotal)}</span></div>` : ''}
                         </div>
                         <div>
                             <div style="font-size: 0.74rem; color: #64748b;">คงเหลือรอชำระ</div>
@@ -5798,15 +6406,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     <!-- Repayments List Table -->
                     <div style="font-size: 0.82rem; font-weight: 700; color: #334155; margin-bottom: 6px;">ประวัติการชำระคืน (${repayments.length} รายการ):</div>
-                    <div style="max-height: 220px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px; background: #ffffff;">
+                    <div style="max-height: 240px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px; background: #ffffff;">
                         <table style="width: 100%; border-collapse: collapse; font-size: 0.8rem;">
                             <thead>
                                 <tr style="background: #f8fafc; border-bottom: 1px solid #e2e8f0;">
-                                    <th style="width: 8%; text-align: center; padding: 7px 6px; font-weight: 600; color: #475569;">งวด</th>
-                                    <th style="width: 26%; text-align: center; padding: 7px 6px; font-weight: 600; color: #475569;">วันที่</th>
-                                    <th style="width: 22%; text-align: right; padding: 7px 6px; font-weight: 600; color: #475569;">ยอดคืน</th>
-                                    <th style="width: 32%; text-align: left; padding: 7px 6px; font-weight: 600; color: #475569;">หมายเหตุ</th>
-                                    <th style="width: 12%; text-align: center; padding: 7px 6px; font-weight: 600; color: #475569;">สลิป</th>
+                                    <th style="width: 7%; text-align: center; padding: 7px 6px; font-weight: 600; color: #475569;">งวด</th>
+                                    <th style="width: 21%; text-align: center; padding: 7px 6px; font-weight: 600; color: #475569;">วันที่</th>
+                                    <th style="width: 17%; text-align: right; padding: 7px 6px; font-weight: 600; color: #475569;">ยอดคืน</th>
+                                    <th style="width: 21%; text-align: center; padding: 7px 6px; font-weight: 600; color: #475569;">ช่องทาง / ผู้รับ</th>
+                                    <th style="width: 24%; text-align: left; padding: 7px 6px; font-weight: 600; color: #475569;">หมายเหตุ</th>
+                                    <th style="width: 10%; text-align: center; padding: 7px 6px; font-weight: 600; color: #475569;">หลักฐาน</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -5829,7 +6438,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         let sum = latestLoanSummary;
         // หากไม่มีข้อมูลสรุป หรือไม่มี breakdown หรือช่วงวันที่ไม่ตรงกับตัวกรองที่เลือก ให้ fetch ใหม่ตามช่วงวันที่
-        if (!sum || !sum.claimExpenseBreakdown || sum.totalAdminExpense === undefined || sum.startDate !== (sDate || null) || sum.endDate !== (eDate || null)) {
+        if (!sum || !sum.claimExpenseBreakdown || sum.totalAdminExpense === undefined || sum.hqCashReceived === undefined || sum.loanDisbursedCash === undefined || sum.repaidCashAmount === undefined || sum.availableCashFunds === undefined || sum.availableTransferFunds === undefined || sum.startDate !== (sDate || null) || sum.endDate !== (eDate || null)) {
             try {
                 showLoader('กำลังโหลดรายละเอียดที่มายอดเงินสด...');
                 const params = new URLSearchParams();
@@ -5869,6 +6478,10 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const totalHqReceived = Number(sum.totalHqReceived || 0);
+        const hqCashReceived = Number(sum.hqCashReceived || 0);
+        const hqCashCount = Number(sum.hqCashCount || 0);
+        const hqTransferReceived = Number(sum.hqTransferReceived || 0);
+        const hqTransferCount = Number(sum.hqTransferCount || 0);
         const totalHqCount = Number(sum.totalHqCount || 0);
         const totalCashFinance = Number(sum.totalCashFinance || 0);
         const totalCashFinanceCount = Number(sum.totalCashFinanceCount || 0);
@@ -5889,8 +6502,22 @@ document.addEventListener('DOMContentLoaded', () => {
         const adminCategoryBreakdown = Array.isArray(sum.adminCategoryBreakdown) ? sum.adminCategoryBreakdown : [];
 
         const totalReceived = Number(sum.totalReceived !== undefined ? sum.totalReceived : (totalCashInflow - totalClaimExpense - totalAdminExpense));
+        const totalLoanAmount = Number(sum.totalLoanAmount || 0);
+        const loanDisbursedCash = Number(sum.loanDisbursedCash || 0);
+        const loanDisbursedTransfer = Number(sum.loanDisbursedTransfer || 0);
+        const totalRepaidAmount = Number(sum.totalRepaidAmount || 0);
+        const repaidCashAmount = Number(sum.repaidCashAmount || 0);
+        const repaidCashCount = Number(sum.repaidCashCount || 0);
+        const repaidTransferAmount = Number(sum.repaidTransferAmount || 0);
+        const repaidTransferCount = Number(sum.repaidTransferCount || 0);
         const totalRemainingAmount = Number(sum.totalRemainingAmount || 0);
         const availableFunds = Number(sum.availableFunds !== undefined ? sum.availableFunds : (totalReceived - totalRemainingAmount));
+        const availableCashFunds = Number(sum.availableCashFunds !== undefined
+            ? sum.availableCashFunds
+            : (hqCashReceived - loanDisbursedCash + repaidCashAmount));
+        const availableTransferFunds = Number(sum.availableTransferFunds !== undefined
+            ? sum.availableTransferFunds
+            : ((hqTransferReceived + totalCashFinance - totalClaimExpense - totalAdminExpense) - loanDisbursedTransfer + repaidTransferAmount));
 
         let adminCatHtml = '';
         if (adminCategoryBreakdown.length > 0) {
@@ -5963,11 +6590,15 @@ document.addEventListener('DOMContentLoaded', () => {
                         <div style="display: flex; align-items: flex-start; justify-content: space-between; padding: 8px 10px; background: #ffffff; border-radius: 8px; margin-bottom: 6px; border: 1px solid #f1f5f9;">
                             <div>
                                 <div style="font-size: 0.82rem; font-weight: 700; color: #1e293b; display: flex; align-items: center; gap: 6px;">
-                                    <span>🏢 เงินโอนจาก สนง.ใหญ่ (Silmin)</span>
+                                    <span>🏢 เงินรับชำระหนี้จาก สนง.ใหญ่ (Silmin)</span>
                                     <span style="font-size: 0.68rem; color: #475569; background: #f1f5f9; padding: 1px 6px; border-radius: 4px; font-weight: 500;">${totalHqCount} รายการ</span>
                                 </div>
                                 <div style="font-size: 0.72rem; color: #64748b; margin-top: 2px;">
-                                    ยอดเงินโอนเข้าบัญชีสำเร็จ จากเมนู "บันทึกรับเงินโอน" (HqSettlement)
+                                    ยอดรับชำระจาก สนง.ใหญ่ ทั้งเงินสดและเงินโอน (ไม่รวมยอดคืนเงินยืม เพื่อไม่ให้นับยอดซ้ำ)
+                                </div>
+                                <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px;">
+                                    <span class="finance-channel-pill-cash">💵 เงินสด +${formatNumber(hqCashReceived)} ฿ (${hqCashCount})</span>
+                                    <span class="finance-channel-pill-transfer">🏦 โอนเงิน/อื่นๆ +${formatNumber(hqTransferReceived)} ฿ (${hqTransferCount})</span>
                                 </div>
                             </div>
                             <div style="text-align: right; white-space: nowrap; margin-left: 10px;">
@@ -5975,15 +6606,15 @@ document.addEventListener('DOMContentLoaded', () => {
                             </div>
                         </div>
 
-                        <!-- 1.2 ไฟแนนซ์รับสด -->
+                        <!-- 1.2 ไฟแนนซ์โอนรับเข้า Easy.Care โดยตรง -->
                         <div style="display: flex; align-items: flex-start; justify-content: space-between; padding: 8px 10px; background: #ffffff; border-radius: 8px; margin-bottom: 8px; border: 1px solid #f1f5f9;">
                             <div>
                                 <div style="font-size: 0.82rem; font-weight: 700; color: #1e293b; display: flex; align-items: center; gap: 6px;">
-                                    <span>💵 เงินสดรับจากไฟแนนซ์ (EasyCare)</span>
+                                    <span>🏦 เงินโอนรับจากไฟแนนซ์ (เข้า Easy.Care โดยตรง)</span>
                                     <span style="font-size: 0.68rem; color: #475569; background: #f1f5f9; padding: 1px 6px; border-radius: 4px; font-weight: 500;">${totalCashFinanceCount} รายการ</span>
                                 </div>
                                 <div style="font-size: 0.72rem; color: #64748b; margin-top: 2px;">
-                                    รายการไฟแนนซ์ที่บันทึกรับเป็นเงินสดจริง (Finance Transactions)
+                                    รายการไฟแนนซ์ที่โอนเข้าบัญชี Easy.Care โดยตรง (ไม่ผ่าน สนง.ใหญ่)
                                 </div>
                             </div>
                             <div style="text-align: right; white-space: nowrap; margin-left: 10px;">
@@ -6106,13 +6737,32 @@ document.addEventListener('DOMContentLoaded', () => {
                         <div style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 6px;">
                             📌 สถานะเงินพร้อมให้ยืม (Lending Availability):
                         </div>
-                        <div style="display: flex; align-items: center; justify-content: space-between; font-size: 0.78rem; color: #64748b; margin-bottom: 4px;">
+                        <div style="display: flex; align-items: center; justify-content: space-between; font-size: 0.78rem; color: #64748b; margin-bottom: 6px;">
                             <span>ยอดเงินสดสุทธิที่มี (หักเคลม & บริหารแล้ว)</span>
                             <span style="font-family: monospace, var(--font-family); font-weight: 600;">${formatNumber(totalReceived)} ฿</span>
                         </div>
+                        ${totalLoanAmount > 0 ? `
+                        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; font-size: 0.74rem;">
+                            <div style="display: flex; justify-content: space-between; color: #4338ca; margin-bottom: 3px;">
+                                <span>ยอดให้ยืมสะสมทั้งหมด (💵 ${formatNumber(loanDisbursedCash)} | 🏦 ${formatNumber(loanDisbursedTransfer)})</span>
+                                <span style="font-family: monospace, var(--font-family); font-weight: 700;">${formatNumber(totalLoanAmount)} ฿</span>
+                            </div>
+                            <div style="display: flex; justify-content: space-between; color: #059669; margin-bottom: 3px;">
+                                <span>หัก ยอดรับชำระคืนแล้ว (${repaidCashCount + repaidTransferCount} งวด)</span>
+                                <span style="font-family: monospace, var(--font-family); font-weight: 700;">-${formatNumber(totalRepaidAmount)} ฿</span>
+                            </div>
+                            <div style="display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 4px;">
+                                <span class="finance-channel-pill-cash" style="font-size: 0.67rem;">💵 คืนเงินสด ${formatNumber(repaidCashAmount)} ฿ (${repaidCashCount})</span>
+                                <span class="finance-channel-pill-transfer" style="font-size: 0.67rem;">🏦 คืนโอนเงิน/อื่นๆ ${formatNumber(repaidTransferAmount)} ฿ (${repaidTransferCount})</span>
+                            </div>
+                            <div style="font-size: 0.69rem; color: #64748b;">
+                                * เมื่อรับคืนเงินยืม ยอดคงค้างจะลดลงและคืนกลับเข้าสู่ยอดพร้อมให้ยืมทันที (ไม่บวกซ้ำในหัวข้อ 1.1)
+                            </div>
+                        </div>
+                        ` : ''}
                         <div style="display: flex; align-items: center; justify-content: space-between; font-size: 0.78rem; color: #e11d48; margin-bottom: 6px;">
                             <span>หัก ยอดเงินให้ยืมคงค้างรอคืน</span>
-                            <span style="font-family: monospace, var(--font-family); font-weight: 600;">-${formatNumber(totalRemainingAmount)} ฿</span>
+                            <span style="font-family: monospace, var(--font-family); font-weight: 700;">-${formatNumber(totalRemainingAmount)} ฿</span>
                         </div>
                         <div style="display: flex; align-items: center; justify-content: space-between; padding-top: 6px; border-top: 1px dashed #cbd5e1; font-size: 0.85rem;">
                             <span style="font-weight: 700; color: #1e293b;">คงเหลือหลังหักเงินยืม (พร้อมให้ยืม)</span>
@@ -6120,13 +6770,33 @@ document.addEventListener('DOMContentLoaded', () => {
                                 ${formatNumber(availableFunds)} ฿
                             </span>
                         </div>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px;">
+                            <div style="background: ${availableCashFunds < 0 ? '#fef2f2' : '#f0fdf4'}; border: 1px solid ${availableCashFunds < 0 ? '#fecaca' : '#bbf7d0'}; border-radius: 8px; padding: 7px 10px;">
+                                <div style="display: flex; align-items: center; justify-content: space-between; gap: 4px;">
+                                    <span style="font-size: 0.74rem; font-weight: 700; color: ${availableCashFunds < 0 ? '#b91c1c' : '#15803d'};">💵 เงินสดคงเหลือ</span>
+                                    <span style="font-size: 0.9rem; font-weight: 800; color: ${availableCashFunds < 0 ? '#dc2626' : '#15803d'}; font-family: monospace, var(--font-family);">${formatNumber(availableCashFunds)} ฿</span>
+                                </div>
+                                <div style="font-size: 0.65rem; color: #64748b; margin-top: 2px;">
+                                    รับสด สนง.ใหญ่ − ยืมสด + คืนสด
+                                </div>
+                            </div>
+                            <div style="background: ${availableTransferFunds < 0 ? '#fef2f2' : '#f0f9ff'}; border: 1px solid ${availableTransferFunds < 0 ? '#fecaca' : '#bae6fd'}; border-radius: 8px; padding: 7px 10px;">
+                                <div style="display: flex; align-items: center; justify-content: space-between; gap: 4px;">
+                                    <span style="font-size: 0.74rem; font-weight: 700; color: ${availableTransferFunds < 0 ? '#b91c1c' : '#0369a1'};">🏦 เงินโอนคงเหลือ</span>
+                                    <span style="font-size: 0.9rem; font-weight: 800; color: ${availableTransferFunds < 0 ? '#dc2626' : '#0369a1'}; font-family: monospace, var(--font-family);">${formatNumber(availableTransferFunds)} ฿</span>
+                                </div>
+                                <div style="font-size: 0.65rem; color: #64748b; margin-top: 2px;">
+                                    โอน สนง.ใหญ่ + ไฟแนนซ์เข้า Easy.Care − รายจ่าย − ยืมโอน + คืนโอน
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Actions / Quick Links -->
                     <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
                         <div style="display: flex; gap: 6px;">
                             <button type="button" onclick="if (typeof setFinanceTab === 'function') setFinanceTab('hqSettlement'); else { const b = document.getElementById('financeTabHqSettlement'); if (b) b.click(); } Swal.close();" style="height: 32px; padding: 0 10px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.74rem; font-weight: 600; color: #334155; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
-                                🏢 ดูเงินโอน สนง.ใหญ่
+                                🏢 ดูรับชำระหนี้ สนง.ใหญ่
                             </button>
                             <button type="button" onclick="if (typeof setFinanceTab === 'function') setFinanceTab('expense'); else { const b = document.getElementById('financeTabExpense'); if (b) b.click(); } Swal.close();" style="height: 32px; padding: 0 10px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.74rem; font-weight: 600; color: #334155; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
                                 🔧 ดูรายจ่ายเคลม
@@ -6178,6 +6848,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const dueDateVal = formatDateForInput(loan.dueDate);
         const existingSlipUrl = (loan.evidenceUrls && loan.evidenceUrls.length > 0) ? loan.evidenceUrls[0] : (loan.evidenceUrl || '');
         let slipAction = existingSlipUrl ? 'keep' : 'none';
+        const initChannel = loan.channel || loan.fundSource || 'เงินสด';
+        const isInitCash = initChannel === 'เงินสด';
+        const defaultStaffName = (typeof currentUser !== 'undefined' && currentUser && currentUser.staffName) ? currentUser.staffName : '';
+        const initAccountVal = isInitCash ? (loan.cashReceiver || '') : (loan.bankAccount || '');
 
         const borrowers = await getExistingBorrowers();
         const borrowerDatalistOptions = borrowers.map(b => `<option value="${escapeHtml(b.name)}">${b.phone ? `เบอร์: ${escapeHtml(b.phone)}` : ''}</option>`).join('');
@@ -6189,17 +6863,20 @@ document.addEventListener('DOMContentLoaded', () => {
             html: `
                 <div style="text-align: left; font-family: var(--font-family, sans-serif);">
                     <!-- Header -->
-                    <div style="display: flex; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid #f1f5f9; margin-bottom: 14px;">
-                        <div style="width: 42px; height: 42px; border-radius: 12px; background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%); color: #ffffff; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(2, 132, 199, 0.28); flex-shrink: 0;">
-                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-                                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-                            </svg>
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid #f1f5f9; margin-bottom: 12px;">
+                        <div style="display: flex; align-items: center; gap: 12px;">
+                            <div style="width: 42px; height: 42px; border-radius: 12px; background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%); color: #ffffff; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(2, 132, 199, 0.28); flex-shrink: 0;">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                                </svg>
+                            </div>
+                            <div>
+                                <div style="font-size: 1.15rem; font-weight: 700; color: #0f172a; line-height: 1.25;">แก้ไขข้อมูลสัญญาเงินยืม</div>
+                                <div style="font-size: 0.78rem; color: #64748b; margin-top: 2px;">สัญญาเลขที่: <b style="color: #0284c7;">${escapeHtml(loan.loanNumber)}</b></div>
+                            </div>
                         </div>
-                        <div style="flex-grow: 1;">
-                            <div style="font-size: 1.15rem; font-weight: 700; color: #0f172a; line-height: 1.25;">แก้ไขข้อมูลสัญญาเงินยืม</div>
-                            <div style="font-size: 0.78rem; color: #64748b; margin-top: 2px;">สัญญาเลขที่: <b style="color: #0284c7;">${escapeHtml(loan.loanNumber)}</b></div>
-                        </div>
+                        <span id="swalEditLoanModeBadge" style="font-size: 0.72rem; font-weight: 700; color: ${isInitCash ? '#15803d' : '#0369a1'}; background: ${isInitCash ? '#dcfce7' : '#e0f2fe'}; padding: 4px 10px; border-radius: 20px; border: 1px solid ${isInitCash ? '#bbf7d0' : '#bae6fd'};">${isInitCash ? '💵 จ่ายเงินสด' : (initChannel === 'เช็คธนาคาร' ? '📝 เช็ค' : '🏦 โอนเงิน')}</span>
                     </div>
 
                     ${(loan.repaidAmount && loan.repaidAmount > 0) ? `
@@ -6215,6 +6892,16 @@ document.addEventListener('DOMContentLoaded', () => {
                         </div>
                     </div>
                     ` : ''}
+
+                    <!-- Mode Switcher: Cash vs Transfer -->
+                    <div class="finance-channel-segmented">
+                        <button type="button" id="swalEditLoanModeCash" class="finance-channel-seg-btn ${isInitCash ? 'is-active-cash' : ''}">
+                            💵 จ่ายเป็นเงินสด
+                        </button>
+                        <button type="button" id="swalEditLoanModeTransfer" class="finance-channel-seg-btn ${!isInitCash ? 'is-active-transfer' : ''}">
+                            🏦 โอนเงินเข้าบัญชี
+                        </button>
+                    </div>
 
                     <!-- Row 1: Borrower Name & Phone -->
                     <div style="display: grid; grid-template-columns: 3fr 2fr; gap: 12px; margin-bottom: 10px;">
@@ -6254,6 +6941,26 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     <!-- Live Amount Formatted Text -->
                     <div id="swalEditLoanAmountPreviewText" style="text-align: right; font-size: 0.8rem; color: #0284c7; font-weight: 600; min-height: 16px; margin-bottom: 10px;"></div>
+
+                    <!-- Row 2.5: Channel & Cash Receiver / Bank Account -->
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px;">
+                        <div>
+                            <label style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
+                                ช่องทางการจ่ายเงิน
+                            </label>
+                            <select id="swalEditLoanChannel" style="width: 100%; height: 38px; padding: 0 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 0.86rem; color: #1e293b; outline: none; box-sizing: border-box; background: #fff;">
+                                <option value="เงินสด" ${initChannel === 'เงินสด' ? 'selected' : ''}>💵 เงินสด</option>
+                                <option value="โอนเงินเข้าบัญชี" ${initChannel === 'โอนเงินเข้าบัญชี' ? 'selected' : ''}>🏦 โอนเงินเข้าบัญชี</option>
+                                <option value="เช็คธนาคาร" ${initChannel === 'เช็คธนาคาร' ? 'selected' : ''}>📝 เช็คธนาคาร</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label id="swalEditLoanAccountLabel" style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 5px;">
+                                <span>${isInitCash ? 'ผู้ส่งมอบเงินสด / สถานที่จ่าย' : 'บัญชี / ธนาคารที่โอนจ่าย'}</span>
+                            </label>
+                            <input type="text" id="swalEditLoanAccount" value="${escapeHtml(initAccountVal)}" placeholder="${isInitCash ? 'เช่น ชื่อผู้จ่ายเงินสด / สาขา' : 'เช่น กสิกรไทย / บัญชีผู้รับโอน'}" style="width: 100%; height: 38px; padding: 0 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 0.86rem; color: #1e293b; outline: none; box-sizing: border-box;">
+                        </div>
+                    </div>
 
                     <!-- Row 3: Date & Due Date -->
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px;">
@@ -6333,6 +7040,50 @@ document.addEventListener('DOMContentLoaded', () => {
                 cancelButton: 'swal-hq-cancel-btn'
             },
             didOpen: () => {
+                const channelSelect = document.getElementById('swalEditLoanChannel');
+                const modeCashBtn = document.getElementById('swalEditLoanModeCash');
+                const modeTransferBtn = document.getElementById('swalEditLoanModeTransfer');
+                const accountInput = document.getElementById('swalEditLoanAccount');
+
+                const syncEditLoanChannelMode = () => {
+                    const ch = channelSelect ? channelSelect.value : 'เงินสด';
+                    const isCash = ch === 'เงินสด';
+                    if (modeCashBtn) modeCashBtn.className = `finance-channel-seg-btn ${isCash ? 'is-active-cash' : ''}`;
+                    if (modeTransferBtn) modeTransferBtn.className = `finance-channel-seg-btn ${!isCash ? 'is-active-transfer' : ''}`;
+
+                    const badgeEl = document.getElementById('swalEditLoanModeBadge');
+                    if (badgeEl) {
+                        badgeEl.textContent = isCash ? '💵 จ่ายเงินสด' : (ch === 'เช็คธนาคาร' ? '📝 เช็ค' : '🏦 โอนเงิน');
+                        badgeEl.style.color = isCash ? '#15803d' : '#0369a1';
+                        badgeEl.style.background = isCash ? '#dcfce7' : '#e0f2fe';
+                        badgeEl.style.borderColor = isCash ? '#bbf7d0' : '#bae6fd';
+                    }
+                    const accLbl = document.querySelector('#swalEditLoanAccountLabel span');
+                    if (accLbl) accLbl.textContent = isCash ? 'ผู้ส่งมอบเงินสด / สถานที่จ่าย' : 'บัญชี / ธนาคารที่โอนจ่าย';
+                    if (accountInput) {
+                        accountInput.placeholder = isCash ? 'เช่น ชื่อผู้จ่ายเงินสด / สาขา' : 'เช่น กสิกรไทย / บัญชีผู้รับโอน';
+                        if (isCash && !accountInput.value.trim() && defaultStaffName) {
+                            accountInput.value = defaultStaffName;
+                        }
+                    }
+                };
+
+                if (modeCashBtn) {
+                    modeCashBtn.addEventListener('click', () => {
+                        if (channelSelect) channelSelect.value = 'เงินสด';
+                        syncEditLoanChannelMode();
+                    });
+                }
+                if (modeTransferBtn) {
+                    modeTransferBtn.addEventListener('click', () => {
+                        if (channelSelect) channelSelect.value = 'โอนเงินเข้าบัญชี';
+                        syncEditLoanChannelMode();
+                    });
+                }
+                if (channelSelect) {
+                    channelSelect.addEventListener('change', syncEditLoanChannelMode);
+                }
+
                 const borrowerInput = document.getElementById('swalEditLoanBorrower');
                 const phoneInput = document.getElementById('swalEditLoanPhone');
                 if (borrowerInput) {
@@ -6416,6 +7167,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 const borrowerName = (document.getElementById('swalEditLoanBorrower') || {}).value?.trim();
                 const borrowerPhone = (document.getElementById('swalEditLoanPhone') || {}).value?.trim();
                 const loanAmount = parseFloat((document.getElementById('swalEditLoanAmount') || {}).value);
+                const channel = (document.getElementById('swalEditLoanChannel') || {}).value || 'เงินสด';
+                const accountVal = (document.getElementById('swalEditLoanAccount') || {}).value?.trim() || '';
+                const isCash = channel === 'เงินสด';
+                const cashReceiver = isCash ? accountVal : '';
+                const bankAccount = isCash ? '' : accountVal;
                 const loanDate = (document.getElementById('swalEditLoanDate') || {}).value;
                 const dueDate = (document.getElementById('swalEditLoanDueDate') || {}).value;
                 const reason = (document.getElementById('swalEditLoanReason') || {}).value?.trim();
@@ -6448,6 +7204,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     borrowerName,
                     borrowerPhone,
                     loanAmount,
+                    channel,
+                    cashReceiver,
+                    bankAccount,
                     loanDate,
                     dueDate,
                     reason,
@@ -6483,6 +7242,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 borrowerName: formValues.borrowerName,
                 borrowerPhone: formValues.borrowerPhone,
                 loanAmount: formValues.loanAmount,
+                channel: formValues.channel,
+                cashReceiver: formValues.cashReceiver,
+                bankAccount: formValues.bankAccount,
                 loanDate: formValues.loanDate,
                 dueDate: formValues.dueDate || null,
                 reason: formValues.reason,
@@ -6551,12 +7313,14 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const search = (document.getElementById('loanSearchInput') || {}).value || '';
             const status = (document.getElementById('loanStatusFilter') || {}).value || 'all';
+            const channel = (document.getElementById('loanChannelFilter') || {}).value || 'all';
             const startDate = (document.getElementById('loanStartDate') || {}).value || '';
             const endDate = (document.getElementById('loanEndDate') || {}).value || '';
 
             const params = new URLSearchParams();
             if (search) params.set('search', search);
             if (status && status !== 'all') params.set('status', status);
+            if (channel && channel !== 'all') params.set('channel', channel);
             if (startDate) params.set('startDate', startDate);
             if (endDate) params.set('endDate', endDate);
 
@@ -17471,23 +18235,47 @@ document.addEventListener('DOMContentLoaded', () => {
             // Store claimId
             document.getElementById('statusUpdateClaimId').value = claim._id;
 
-            // Claim info bar
+            // Update Sticky Header Badges
+            const headerClaimIdBadge = document.getElementById('statusHeaderClaimIdBadge');
+            if (headerClaimIdBadge) {
+                headerClaimIdBadge.textContent = claim.claimId ? `#${claim.claimId}` : '-';
+            }
+            const headerSubtitle = document.getElementById('statusHeaderSubtitle');
+            if (headerSubtitle) {
+                headerSubtitle.textContent = `${claim.customerName || '-'} • ${claim.deviceModel || '-'}${claim.policyNumber ? ` (กรมธรรม์: ${claim.policyNumber})` : ''}`;
+            }
+
+            // Claim info bar (Redesigned structured layout with Symptom Highlight)
             const infoBar = document.getElementById('statusClaimInfo');
             if (infoBar) {
-                const imeiHtml = isIPadModel(claim.deviceModel)
-                    ? ''
-                    : `<div><strong>IMEI:</strong> ${claim.imei}</div>`;
+                const imeiText = isIPadModel(claim.deviceModel) ? '' : ` • <strong>IMEI:</strong> ${claim.imei || '-'}`;
+                const claimDateFormatted = claim.claimDate
+                    ? new Date(claim.claimDate).toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' })
+                    : '-';
+                const shopDisplay = claim.claimShopName || claim.shopName || '-';
+
                 infoBar.innerHTML = `
-                    <div><strong>รหัสเคลม:</strong> ${claim.claimId}</div>
-                    <div><strong>ชื่อลูกค้า:</strong> ${claim.customerName}</div>
-                    <div><strong>เบอร์โทร:</strong> ${claim.customerPhone}</div>
-                    <div><strong>อุปกรณ์:</strong> ${claim.deviceModel}</div>
-                    ${imeiHtml}
-                    <div><strong>Serial Number:</strong> ${claim.serialNumber}</div>
-                    <div><strong>สี:</strong> ${claim.color}</div>
-                    <div><strong>อาการ:</strong> ${claim.symptoms || '-'}</div>
-                    <div><strong>วันที่แจ้งเคลม:</strong> ${new Date(claim.claimDate).toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' })}</div>
-                    <div><strong>วงเงินคงเหลือ:</strong> ${(() => { const n = parseFloat(String(claim.remainingWarranty ?? '0').replace(/,/g, '')); return Number.isFinite(n) ? Math.max(0, n).toLocaleString() : (claim.remainingWarranty || '0'); })()}</div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 10px;">
+                        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 12px;">
+                            <div style="font-size: 0.72rem; font-weight: 700; color: #64748b; text-transform: uppercase;">👤 ข้อมูลลูกค้า & สัญญา</div>
+                            <div style="font-size: 0.92rem; font-weight: 800; color: #0f172a; margin-top: 2px;">${claim.customerName || '-'}</div>
+                            <div style="font-size: 0.8rem; color: #334155; margin-top: 2px;">📞 <strong>โทร:</strong> ${claim.customerPhone || '-'} • <strong>สัญญา:</strong> ${claim.policyNumber || '-'}</div>
+                        </div>
+                        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 12px;">
+                            <div style="font-size: 0.72rem; font-weight: 700; color: #64748b; text-transform: uppercase;">📱 ข้อมูลอุปกรณ์ที่ส่งซ่อม</div>
+                            <div style="font-size: 0.92rem; font-weight: 800; color: #0f172a; margin-top: 2px;">${claim.deviceModel || '-'} <span style="font-weight: 600; color: #475569;">(${claim.color || '-'})</span></div>
+                            <div style="font-size: 0.78rem; color: #334155; margin-top: 2px;"><strong>S/N:</strong> ${claim.serialNumber || '-'}${imeiText}</div>
+                        </div>
+                        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 12px;">
+                            <div style="font-size: 0.72rem; font-weight: 700; color: #64748b; text-transform: uppercase;">🏪 ข้อมูลการรับเคลม</div>
+                            <div style="font-size: 0.86rem; font-weight: 700; color: #0f172a; margin-top: 2px;">วันที่รับ: ${claimDateFormatted}</div>
+                            <div style="font-size: 0.78rem; color: #334155; margin-top: 2px;"><strong>สาขา:</strong> ${shopDisplay} • <strong>ผู้รับ:</strong> ${claim.staffName || '-'}</div>
+                        </div>
+                    </div>
+                    <div style="background: #fff1f2; border: 1px solid #fecdd3; border-left: 4px solid #e11d48; border-radius: 8px; padding: 7px 12px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 0.85rem;">
+                        <span style="font-weight: 800; color: #be123c; white-space: nowrap;">🩺 อาการเสียที่แจ้งเคลม:</span>
+                        <span style="font-weight: 600; color: #1e293b;">${claim.symptoms || '-'}</span>
+                    </div>
                 `;
             }
 
@@ -17499,6 +18287,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
             // Reset form
             document.getElementById('updateTitle').value = '';
+            document.querySelectorAll('#statusQuickChipsBar .status-quick-chip').forEach(chip => chip.classList.remove('is-selected'));
+
             const updateDateEl = document.getElementById('updateDate');
             if (updateDateEl) {
                 const now = new Date();
@@ -17515,6 +18305,25 @@ document.addEventListener('DOMContentLoaded', () => {
             if (techNameEl) techNameEl.value = '';
             const techPhoneEl = document.getElementById('updateTechnicianPhone');
             if (techPhoneEl) techPhoneEl.value = '';
+
+            // Collapse service center fields by default & check if previous step has center/tech info
+            const serviceCenterFieldsGroup = document.getElementById('serviceCenterFieldsGroup');
+            const toggleServiceCenterIcon = document.getElementById('toggleServiceCenterIcon');
+            if (serviceCenterFieldsGroup) serviceCenterFieldsGroup.style.display = 'none';
+            if (toggleServiceCenterIcon) toggleServiceCenterIcon.textContent = '➕';
+
+            const fillLastServiceCenterBtn = document.getElementById('fillLastServiceCenterBtn');
+            const hasPrevCenterOrTech = Array.isArray(claim.updates) && claim.updates.some(u =>
+                u && (u.centerName || u.centerLocation || u.centerPhone || u.technicianName || u.technicianPhone)
+            );
+            if (fillLastServiceCenterBtn) {
+                fillLastServiceCenterBtn.style.display = hasPrevCenterOrTech ? 'inline-flex' : 'none';
+            }
+
+            // Reset Action Mode Tabs to Tab 1 ("อัปเดตขั้นตอนการซ่อม")
+            if (typeof switchStatusActionModeTab === 'function') {
+                switchStatusActionModeTab('update');
+            }
 
             resetCostUI();
 
@@ -17585,12 +18394,18 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (el) el.innerHTML = '';
             });
 
-            // Lock or unlock Complete Section based on waiting decision status
+            // Lock or unlock Update & Complete Sections based on waiting decision status
+            const updateFormContainer = document.getElementById('updateFormSectionContainer');
             const completeContainer = document.getElementById('completeSectionContainer');
             const completeLockedNotice = document.getElementById('completeLockedNotice');
             const completeFormBody = document.getElementById('completeFormBody');
             const completeSectionTitle = document.getElementById('completeSectionTitle');
             if (isWaitingDecision) {
+                if (updateFormContainer) {
+                    updateFormContainer.style.opacity = '0.5';
+                    updateFormContainer.style.pointerEvents = 'none';
+                    updateFormContainer.style.userSelect = 'none';
+                }
                 if (completeLockedNotice) completeLockedNotice.style.display = 'flex';
                 if (completeFormBody) {
                     completeFormBody.style.opacity = '0.45';
@@ -17607,6 +18422,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     completeSectionTitle.innerHTML = '🔒 ปิดงานเคลม (คืนเครื่องให้ลูกค้า) — <span style="font-size: 0.9rem; color: #c2410c;">ล็อกชั่วคราว</span>';
                 }
             } else {
+                if (updateFormContainer) {
+                    updateFormContainer.style.opacity = '1';
+                    updateFormContainer.style.pointerEvents = 'auto';
+                    updateFormContainer.style.userSelect = 'auto';
+                }
                 if (completeLockedNotice) completeLockedNotice.style.display = 'none';
                 if (completeFormBody) {
                     completeFormBody.style.opacity = '1';
@@ -17620,7 +18440,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 if (completeSectionTitle) {
                     completeSectionTitle.style.color = '#166534';
-                    completeSectionTitle.textContent = '✅ ปิดงานเคลม (คืนเครื่องให้ลูกค้า)';
+                    completeSectionTitle.textContent = '✅ ปิดงานเคลม (ส่งมอบเครื่องคืนลูกค้า)';
                 }
             }
 
@@ -17733,6 +18553,17 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         timeline.innerHTML = html;
+
+        const totalStepsCount = 1 + (Array.isArray(claim.updates) ? claim.updates.length : 0);
+        const timelineCountBadge = document.getElementById('statusTimelineCountBadge');
+        if (timelineCountBadge) {
+            timelineCountBadge.textContent = `${totalStepsCount} ขั้นตอน`;
+        }
+
+        // Scroll timeline to latest step automatically
+        setTimeout(() => {
+            timeline.scrollTop = timeline.scrollHeight;
+        }, 30);
     }
 
     function isCustomerDecisionStepTitle(title) {
@@ -18744,11 +19575,120 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Close status update modal
+    // Close status update modal (Bottom & Top Sticky Close Buttons)
     const closeStatusUpdateModalBtn = document.getElementById('closeStatusUpdateModal');
     if (closeStatusUpdateModalBtn) {
         closeStatusUpdateModalBtn.addEventListener('click', () => {
             document.getElementById('statusUpdateModal').style.display = 'none';
+        });
+    }
+    const topCloseStatusUpdateModalBtn = document.getElementById('topCloseStatusUpdateModal');
+    if (topCloseStatusUpdateModalBtn) {
+        topCloseStatusUpdateModalBtn.addEventListener('click', () => {
+            document.getElementById('statusUpdateModal').style.display = 'none';
+        });
+    }
+
+    // Switch between Tab 1 (Update Step) and Tab 2 (Complete Claim)
+    function switchStatusActionModeTab(mode) {
+        const tabUpdate = document.getElementById('statusModeTabUpdate');
+        const tabComplete = document.getElementById('statusModeTabComplete');
+        const updateContainer = document.getElementById('updateFormSectionContainer');
+        const completeContainer = document.getElementById('completeSectionContainer');
+
+        if (mode === 'complete') {
+            if (tabUpdate) tabUpdate.classList.remove('active');
+            if (tabComplete) tabComplete.classList.add('active');
+            if (updateContainer) updateContainer.style.display = 'none';
+            if (completeContainer) completeContainer.style.display = 'block';
+        } else {
+            if (tabUpdate) tabUpdate.classList.add('active');
+            if (tabComplete) tabComplete.classList.remove('active');
+            if (updateContainer) updateContainer.style.display = 'block';
+            if (completeContainer) completeContainer.style.display = 'none';
+        }
+    }
+
+    const statusModeTabUpdateBtn = document.getElementById('statusModeTabUpdate');
+    if (statusModeTabUpdateBtn) {
+        statusModeTabUpdateBtn.addEventListener('click', () => switchStatusActionModeTab('update'));
+    }
+    const statusModeTabCompleteBtn = document.getElementById('statusModeTabComplete');
+    if (statusModeTabCompleteBtn) {
+        statusModeTabCompleteBtn.addEventListener('click', () => switchStatusActionModeTab('complete'));
+    }
+
+    // Quick Status Preset Chips
+    document.querySelectorAll('#statusQuickChipsBar .status-quick-chip').forEach(chip => {
+        chip.addEventListener('click', () => {
+            const preset = chip.getAttribute('data-preset') || '';
+            const titleInput = document.getElementById('updateTitle');
+            if (titleInput) {
+                titleInput.value = preset;
+                titleInput.focus();
+            }
+            document.querySelectorAll('#statusQuickChipsBar .status-quick-chip').forEach(c => c.classList.remove('is-selected'));
+            chip.classList.add('is-selected');
+        });
+    });
+
+    // Toggle Service Center & Technician Collapsible Section
+    const toggleServiceCenterBtn = document.getElementById('toggleServiceCenterBtn');
+    if (toggleServiceCenterBtn) {
+        toggleServiceCenterBtn.addEventListener('click', () => {
+            const group = document.getElementById('serviceCenterFieldsGroup');
+            const icon = document.getElementById('toggleServiceCenterIcon');
+            if (!group) return;
+            const isHidden = group.style.display === 'none' || !group.style.display;
+            group.style.display = isHidden ? 'block' : 'none';
+            if (icon) icon.textContent = isHidden ? '➖' : '➕';
+        });
+    }
+
+    // Auto-fill Service Center & Technician from most recent timeline step
+    const fillLastServiceCenterBtn = document.getElementById('fillLastServiceCenterBtn');
+    if (fillLastServiceCenterBtn) {
+        fillLastServiceCenterBtn.addEventListener('click', () => {
+            const claim = currentStatusModalClaim;
+            if (!claim || !Array.isArray(claim.updates)) return;
+            const lastWithCenter = [...claim.updates].reverse().find(u =>
+                u && (u.centerName || u.centerLocation || u.centerPhone || u.technicianName || u.technicianPhone)
+            );
+            if (!lastWithCenter) {
+                showToast('info', 'ไม่พบข้อมูลศูนย์ซ่อมหรือช่างจากขั้นตอนก่อนหน้า');
+                return;
+            }
+            const group = document.getElementById('serviceCenterFieldsGroup');
+            const icon = document.getElementById('toggleServiceCenterIcon');
+            if (group) group.style.display = 'block';
+            if (icon) icon.textContent = '➖';
+
+            const centerNameEl = document.getElementById('updateCenterName');
+            const centerLocEl = document.getElementById('updateCenterLocation');
+            const centerPhoneEl = document.getElementById('updateCenterPhone');
+            const techNameEl = document.getElementById('updateTechnicianName');
+            const techPhoneEl = document.getElementById('updateTechnicianPhone');
+
+            if (centerNameEl) centerNameEl.value = lastWithCenter.centerName || '';
+            if (centerLocEl) centerLocEl.value = lastWithCenter.centerLocation || '';
+            if (centerPhoneEl) centerPhoneEl.value = lastWithCenter.centerPhone || '';
+            if (techNameEl) techNameEl.value = lastWithCenter.technicianName || '';
+            if (techPhoneEl) techPhoneEl.value = lastWithCenter.technicianPhone || '';
+
+            showToast('success', 'ดึงข้อมูลศูนย์ซ่อมและช่างจากขั้นตอนล่าสุดแล้ว');
+        });
+    }
+
+    // Toggle Timeline Expand / Collapse
+    const toggleTimelineExpandBtn = document.getElementById('toggleTimelineExpandBtn');
+    if (toggleTimelineExpandBtn) {
+        toggleTimelineExpandBtn.addEventListener('click', () => {
+            const tl = document.getElementById('statusTimeline');
+            if (!tl) return;
+            tl.classList.toggle('is-expanded');
+            toggleTimelineExpandBtn.textContent = tl.classList.contains('is-expanded')
+                ? 'ย่อไทม์ไลน์'
+                : 'ขยายไทม์ไลน์ทั้งหมด';
         });
     }
 

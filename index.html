@@ -2085,7 +2085,8 @@
                                 <div class="stat-content">
                                     <h3 id="hqTotalReceivedDisplay" style="font-weight: 700; color: #0d9488; font-size: 1.35rem;">0 ฿</h3>
                                     <p style="font-weight: 600; color: #475569; margin: 2px 0 0 0;">ยอดเงินที่ได้รับแล้ว</p>
-                                    <span id="hqTotalReceivedSubtitle" style="font-size: 0.72rem; color: #0d9488; font-weight: 500;">โอนเข้าบัญชีสำเร็จ</span>
+                                    <span id="hqTotalReceivedSubtitle" style="font-size: 0.72rem; color: #0d9488; font-weight: 500; display: block;">รับชำระสำเร็จ (เงินสด & โอนเงิน)</span>
+                                    <div id="hqReceivedChannelBreakdown" style="display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; font-size: 0.69rem; font-weight: 600;"></div>
                                 </div>
                             </div>
 
@@ -2118,12 +2119,12 @@
                                         <h3 id="hqSettlementRatioDisplay" style="font-weight: 700; color: #0284c7; font-size: 1.35rem;">0%</h3>
                                         <span id="hqSettlementStatusBadge" style="font-size: 0.72rem; font-weight: 600; padding: 2px 8px; border-radius: 12px; background: #e0f2fe; color: #0284c7;">รอจัดสรร</span>
                                     </div>
-                                    <p style="font-weight: 600; color: #475569; margin: 2px 0 4px 0;">สัดส่วนการรับเงินโอน</p>
+                                    <p style="font-weight: 600; color: #475569; margin: 2px 0 4px 0;">สัดส่วนการรับชำระหนี้</p>
                                     <div style="width: 100%; height: 6px; background: #f1f5f9; border-radius: 999px; overflow: hidden;">
                                         <div id="hqSettlementProgressBar" style="width: 0%; height: 100%; background: linear-gradient(90deg, #0d9488 0%, #0284c7 100%); border-radius: 999px; transition: width 0.6s ease;"></div>
                                     </div>
                                     <div style="display: flex; justify-content: space-between; font-size: 0.7rem; color: #94a3b8; margin-top: 3px;">
-                                        <span>โอนแล้ว <b id="hqSettlementTxCount" style="color: #475569;">0</b> รายการ</span>
+                                        <span>รับชำระแล้ว <b id="hqSettlementTxCount" style="color: #475569;">0</b> รายการ</span>
                                         <span id="hqSettlementRatioDetail">0 / 0 ฿</span>
                                     </div>
                                 </div>
@@ -2136,13 +2137,22 @@
                                 <!-- Left: Search, Date Range & Presets -->
                                 <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; flex: 1; min-width: 300px;">
                                     <!-- Search Input with Search Icon -->
-                                    <div class="search-container" style="width: 250px; min-width: 200px; margin: 0; position: relative;">
+                                    <div class="search-container" style="width: 230px; min-width: 180px; margin: 0; position: relative;">
                                         <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #94a3b8; pointer-events: none;">
                                             <circle cx="11" cy="11" r="8"></circle>
                                             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                                         </svg>
-                                        <input type="text" id="hqSettlementSearchInput" style="width: 100%; border: 1.5px solid #cbd5e1; border-radius: 8px; height: 38px; padding: 0 12px 0 36px; font-size: 0.84rem; outline: none; transition: all 0.2s ease; background: #f8fafc;" placeholder="ค้นหาหมายเหตุ, บัญชี, ผู้ทำรายการ..." onfocus="this.style.borderColor='#0d9488'; this.style.background='#fff'; this.style.boxShadow='0 0 0 3px rgba(13, 148, 136, 0.1)';" onblur="this.style.borderColor='#cbd5e1'; this.style.background='#f8fafc'; this.style.boxShadow='none';">
+                                        <input type="text" id="hqSettlementSearchInput" style="width: 100%; border: 1.5px solid #cbd5e1; border-radius: 8px; height: 38px; padding: 0 12px 0 36px; font-size: 0.84rem; outline: none; transition: all 0.2s ease; background: #f8fafc;" placeholder="ค้นหาหมายเหตุ, บัญชี, ผู้รับเงินสด..." onfocus="this.style.borderColor='#0d9488'; this.style.background='#fff'; this.style.boxShadow='0 0 0 3px rgba(13, 148, 136, 0.1)';" onblur="this.style.borderColor='#cbd5e1'; this.style.background='#f8fafc'; this.style.boxShadow='none';">
                                     </div>
+
+                                    <!-- Channel Filter -->
+                                    <select id="hqSettlementChannelFilter" class="filter-select" style="height: 38px; border-radius: 8px; font-size: 0.83rem; min-width: 145px;">
+                                        <option value="all">ทุกช่องทาง</option>
+                                        <option value="เงินสด">💵 เงินสด</option>
+                                        <option value="โอนเงินเข้าบัญชี">🏦 โอนเงินเข้าบัญชี</option>
+                                        <option value="เช็คธนาคาร">📝 เช็คธนาคาร</option>
+                                        <option value="อื่นๆ">อื่นๆ</option>
+                                    </select>
 
                                     <!-- Date Range Inputs with Calendar Icons -->
                                     <div style="display: flex; align-items: center; gap: 6px;">
@@ -2172,13 +2182,17 @@
                                 </div>
 
                                 <!-- Right: Export & Add Buttons -->
-                                <div style="display: flex; gap: 10px; align-items: center;">
-                                    <button type="button" id="btnExportHqSettlementExcel" style="white-space: nowrap; height: 38px; padding: 0 16px; display: inline-flex; align-items: center; gap: 6px; background: #059669; color: white; border: none; border-radius: 8px; font-size: 0.85rem; font-weight: 600; cursor: pointer; box-shadow: 0 2px 8px rgba(5, 150, 105, 0.25); transition: all 0.2s ease;">
+                                <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                                    <button type="button" id="btnExportHqSettlementExcel" style="white-space: nowrap; height: 38px; padding: 0 14px; display: inline-flex; align-items: center; gap: 6px; background: #059669; color: white; border: none; border-radius: 8px; font-size: 0.84rem; font-weight: 600; cursor: pointer; box-shadow: 0 2px 8px rgba(5, 150, 105, 0.25); transition: all 0.2s ease;">
                                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="16" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
                                         Export Excel
                                     </button>
-                                    <button type="button" id="btnAddHqSettlement" style="white-space: nowrap; height: 38px; padding: 0 18px; display: inline-flex; align-items: center; gap: 6px; background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); color: white; border: none; border-radius: 8px; font-size: 0.88rem; font-weight: 600; cursor: pointer; box-shadow: 0 4px 12px rgba(13, 148, 136, 0.28); transition: all 0.2s ease;">
-                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                                    <button type="button" id="btnAddHqSettlementCash" style="white-space: nowrap; height: 38px; padding: 0 15px; display: inline-flex; align-items: center; gap: 6px; background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: white; border: none; border-radius: 8px; font-size: 0.86rem; font-weight: 600; cursor: pointer; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.28); transition: all 0.2s ease;">
+                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"></rect><circle cx="12" cy="12" r="2"></circle><path d="M6 12h.01M18 12h.01"></path></svg>
+                                        รับชำระเงินสด
+                                    </button>
+                                    <button type="button" id="btnAddHqSettlement" style="white-space: nowrap; height: 38px; padding: 0 16px; display: inline-flex; align-items: center; gap: 6px; background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); color: white; border: none; border-radius: 8px; font-size: 0.86rem; font-weight: 600; cursor: pointer; box-shadow: 0 4px 12px rgba(13, 148, 136, 0.28); transition: all 0.2s ease;">
+                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                                         บันทึกรับเงินโอน
                                     </button>
                                 </div>
@@ -2197,10 +2211,11 @@
                                         </svg>
                                     </div>
                                     <span class="finance-count-label" style="font-size: 0.88rem; font-weight: 600; color: #334155;">
-                                        ประวัติรายการรับเงินโอนทั้งหมด <span id="hqSettlementCount" class="finance-count-value" style="color: #0d9488; font-size: 1rem; font-weight: 700;">0</span> <span class="finance-count-suffix">รายการ</span>
+                                        ประวัติรายการรับชำระหนี้ทั้งหมด <span id="hqSettlementCount" class="finance-count-value" style="color: #0d9488; font-size: 1rem; font-weight: 700;">0</span> <span class="finance-count-suffix">รายการ</span>
                                     </span>
                                 </div>
-                                <div style="font-size: 0.84rem; color: #64748b; display: flex; align-items: center; gap: 8px;">
+                                <div style="font-size: 0.84rem; color: #64748b; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                                    <span id="hqSettlementFilteredBreakdown" style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.76rem;"></span>
                                     <span>รวมยอดเงินที่แสดง:</span>
                                     <span id="hqSettlementFilteredTotal" style="color: #0d9488; font-weight: 700; font-size: 0.95rem; font-family: monospace, var(--font-family);">0 ฿</span>
                                 </div>
@@ -2215,9 +2230,9 @@
                                             <th style="width: 11%; text-align: center;">วันที่โอน/รับเงิน</th>
                                             <th style="width: 14%; text-align: right;">ยอดเงินที่ได้รับ (บาท)</th>
                                             <th style="width: 12%; text-align: center;">ช่องทาง</th>
-                                            <th style="width: 15%; text-align: center;">บัญชี / ธนาคารที่รับเงิน</th>
+                                            <th style="width: 15%; text-align: center;">บัญชีธนาคาร / ผู้รับเงินสด</th>
                                             <th style="width: 20%; text-align: left;">รายการ / หมายเหตุ</th>
-                                            <th style="width: 8%; text-align: center;">หลักฐานสลิป</th>
+                                            <th style="width: 8%; text-align: center;">หลักฐาน</th>
                                             <th style="width: 9%; text-align: center;">ผู้บันทึก</th>
                                             <th style="width: 7%; text-align: center;">จัดการ</th>
                                         </tr>
@@ -2244,12 +2259,17 @@
                                         <line x1="15" y1="6" x2="15.01" y2="6"></line>
                                     </svg>
                                 </div>
-                                <h4 style="margin: 0 0 6px 0; font-size: 1.05rem; font-weight: 700; color: #1e293b;">ยังไม่มีรายการรับเงินโอน</h4>
+                                <h4 style="margin: 0 0 6px 0; font-size: 1.05rem; font-weight: 700; color: #1e293b;">ยังไม่มีรายการรับชำระหนี้</h4>
                                 <p style="margin: 0 0 16px 0; font-size: 0.84rem; color: #94a3b8; max-width: 400px; margin-left: auto; margin-right: auto;"></p>
-                                <button type="button" onclick="document.getElementById('btnAddHqSettlement').click()" style="height: 38px; padding: 0 20px; background: linear-gradient(135deg, #0d9488, #0891b2); color: white; border: none; border-radius: 8px; font-size: 0.85rem; font-weight: 600; cursor: pointer; box-shadow: 0 2px 8px rgba(13, 148, 136, 0.25); display: inline-flex; align-items: center; gap: 6px;">
-                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-                                    บันทึกรับเงินโอนรายการแรก
-                                </button>
+                                <div style="display: inline-flex; gap: 8px; flex-wrap: wrap; justify-content: center;">
+                                    <button type="button" onclick="document.getElementById('btnAddHqSettlementCash').click()" style="height: 38px; padding: 0 18px; background: linear-gradient(135deg, #10b981, #059669); color: white; border: none; border-radius: 8px; font-size: 0.85rem; font-weight: 600; cursor: pointer; box-shadow: 0 2px 8px rgba(16, 185, 129, 0.25); display: inline-flex; align-items: center; gap: 6px;">
+                                        💵 รับชำระเงินสด
+                                    </button>
+                                    <button type="button" onclick="document.getElementById('btnAddHqSettlement').click()" style="height: 38px; padding: 0 18px; background: linear-gradient(135deg, #0d9488, #0891b2); color: white; border: none; border-radius: 8px; font-size: 0.85rem; font-weight: 600; cursor: pointer; box-shadow: 0 2px 8px rgba(13, 148, 136, 0.25); display: inline-flex; align-items: center; gap: 6px;">
+                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                                        บันทึกรับเงินโอน
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -2283,6 +2303,7 @@
                                         <span style="font-size: 0.74rem; font-weight: 700; color: #059669;">คงเหลือหลังหักเงินยืม</span>
                                         <span id="loanAvailableFundsDisplay" style="font-weight: 800; color: #059669; font-size: 1.15rem; font-family: monospace, var(--font-family);">0 ฿</span>
                                     </div>
+                                    <div id="loanAvailableFundsChannelBreakdown" style="display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; padding-top: 5px; border-top: 1px dashed rgba(16, 185, 129, 0.25); font-size: 0.69rem; font-weight: 600;"></div>
                                 </div>
                             </div>
 
@@ -2329,7 +2350,8 @@
                                 <div class="stat-content">
                                     <h3 id="loanRepaidAmountDisplay" style="font-weight: 700; color: #0d9488; font-size: 1.35rem;">0 ฿</h3>
                                     <p style="font-weight: 600; color: #475569; margin: 2px 0 0 0;">ยอดรับคืนแล้ว</p>
-                                    <span style="font-size: 0.72rem; color: #0d9488; font-weight: 500;">ชำระเงินคืนเข้าบัญชีแล้ว</span>
+                                    <span id="loanRepaidSubtitle" style="font-size: 0.72rem; color: #0d9488; font-weight: 500; display: block;">ชำระเงินคืนแล้ว</span>
+                                    <div id="loanRepaidChannelBreakdown" style="display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; font-size: 0.69rem; font-weight: 600;"></div>
                                 </div>
                             </div>
 
@@ -2372,6 +2394,14 @@
                                         <option value="active">ยังไม่คืน / คืนบางส่วน</option>
                                         <option value="repaid">คืนครบแล้ว</option>
                                         <option value="overdue">เกินกำหนดคืน</option>
+                                    </select>
+
+                                    <!-- Channel Filter -->
+                                    <select id="loanChannelFilter" class="filter-select" style="height: 38px; border-radius: 8px; font-size: 0.83rem; min-width: 145px;">
+                                        <option value="all">ทุกช่องทาง</option>
+                                        <option value="เงินสด">💵 เงินสด</option>
+                                        <option value="โอนเงินเข้าบัญชี">🏦 โอนเงินเข้าบัญชี</option>
+                                        <option value="เช็คธนาคาร">📝 เช็คธนาคาร</option>
                                     </select>
 
                                     <!-- Date Range Inputs -->
@@ -6515,297 +6545,380 @@
 
     <!-- Status Update Modal -->
     <div id="statusUpdateModal" class="modal">
-        <div class="modal-content" style="max-width: 900px; max-height: 95vh; overflow-y: auto;">
-            <h2 style="margin-bottom: 1.5rem; color: var(--primary);">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                    stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle; margin-right: 8px;">
-                    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
-                </svg>
-                ติดตามสถานะการซ่อม
-            </h2>
-
-            <!-- Claim Info Bar -->
-            <div id="statusClaimInfo"
-                style="background: #f1f5f9; border-radius: 12px; padding: 1rem 1.5rem; margin-bottom: 1.5rem; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.5rem; font-size: 0.9rem;">
-            </div>
-
-            <!-- Timeline Section -->
-            <div id="statusTimeline" class="status-timeline"></div>
-
-            <!-- Cost Summary: 4-Column Financial Breakdown Card -->
-            <div id="statusCostSummary" style="margin-top: 1.25rem; background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 14px; padding: 1rem;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; flex-wrap: wrap; gap: 6px;">
-                    <span style="font-weight: 800; font-size: 0.96rem; color: #0f172a; display: inline-flex; align-items: center; gap: 6px;">
-                        📊 สรุปวงเงินความคุ้มครองและการชำระเงิน (Financial Breakdown)
-                    </span>
-                    <span id="fbClaimStatusPill" style="font-size: 0.78rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: #e2e8f0; color: #334155;">-</span>
-                </div>
-
-                <!-- Top Row: 4 Equal Cards in 1 Row -->
-                <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.65rem;">
-                    <!-- Box 1: วงเงินก่อนเคลมรอบนี้ -->
-                    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-top: 3.5px solid #3b82f6; border-radius: 10px; padding: 0.75rem 0.85rem; display: flex; flex-direction: column; gap: 4px;">
-                        <div style="font-size: 0.78rem; font-weight: 700; color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">1. วงเงินก่อนเคลมรอบนี้</div>
-                        <div id="fbCoverageBefore" style="font-size: 1.25rem; font-weight: 800; color: #1e40af; line-height: 1.2;">0 บาท</div>
-                        <div id="fbCoverageBeforeSub" style="font-size: 0.72rem; color: #64748b;">วงเงินสูงสุด: 0 บาท</div>
-                    </div>
-
-                    <!-- Box 2: ค่าซ่อมรวมทั้งหมด -->
-                    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-top: 3.5px solid #6366f1; border-radius: 10px; padding: 0.75rem 0.85rem; display: flex; flex-direction: column; gap: 4px;">
-                        <div style="font-size: 0.78rem; font-weight: 700; color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">2. ค่าซ่อมรวมทั้งหมด</div>
-                        <div id="statusTotalCost" style="font-size: 1.25rem; font-weight: 800; color: #312e81; line-height: 1.2;">0 บาท</div>
-                        <div style="font-size: 0.72rem; color: #64748b;">รวมค่าใช้จ่ายซ่อมทุกขั้นตอน</div>
-                    </div>
-
-                    <!-- Box 3: เคลมจากวงเงินประกัน -->
-                    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-top: 3.5px solid #0284c7; border-radius: 10px; padding: 0.75rem 0.85rem; display: flex; flex-direction: column; gap: 4px;">
-                        <div style="font-size: 0.78rem; font-weight: 700; color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">3. เคลมจากวงเงินประกัน</div>
-                        <div id="fbCoveredByWarranty" style="font-size: 1.25rem; font-weight: 800; color: #0284c7; line-height: 1.2;">0 บาท</div>
-                        <div id="fbCoveredByWarrantySub" style="font-size: 0.72rem; color: #64748b;">หักจากวงเงินคุ้มครองรอบนี้</div>
-                    </div>
-
-                    <!-- Box 4: วงเงินคงเหลือสุทธิ -->
-                    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-top: 3.5px solid #10b981; border-radius: 10px; padding: 0.75rem 0.85rem; display: flex; flex-direction: column; gap: 4px;">
-                        <div style="font-size: 0.78rem; font-weight: 700; color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">4. วงเงินคงเหลือสุทธิ</div>
-                        <div id="fbNetRemaining" style="font-size: 1.25rem; font-weight: 800; color: #059669; line-height: 1.2;">0 บาท</div>
-                        <div id="fbNetRemainingSub" style="font-size: 0.72rem; color: #64748b;">หลังหักเคลมรอบนี้</div>
-                    </div>
-                </div>
-
-                <!-- Bottom Row: Full-width Excess Payment & Receipt Bar -->
-                <div id="fbExcessSummaryBar" style="margin-top: 0.65rem; background: #ffffff; border: 1px solid #e2e8f0; border-left: 4px solid #f59e0b; border-radius: 10px; padding: 0.65rem 0.95rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-                    <div id="fbCoverageVsExcess" style="display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 0.88rem; color: #1e293b;">
-                        <span>💳 <strong>ยอดส่วนต่างที่ลูกค้าชำระเอง:</strong> <strong style="color: #d97706; font-size: 1rem;">0 บาท</strong></span>
-                    </div>
-                    <div id="fbExcessActionArea" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px;"></div>
-                </div>
-            </div>
-
-            <div id="overLimitDecisionBlock"
-                style="display: none; margin-top: 1rem; padding: 1rem; border-radius: 12px; border: 2px solid #f59e0b; background: #fffbeb;">
-                <div style="font-weight: 800; color: #b45309; margin-bottom: 0.75rem;">ค่าซ่อมเกินวงเงิน!
-                    กรุณาสอบถามลูกค้า</div>
-                <div style="display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 1rem;">
-                    <button id="btnPayExcess" type="button"
-                        style="flex: 1; min-width: 250px; padding: 1rem 1.5rem; background: linear-gradient(135deg, #f59e0b, #ea580c); color: white; border: none; border-radius: 50px; font-weight: 700; font-size: 1rem; box-shadow: 0 4px 15px rgba(245, 158, 11, 0.4); cursor: pointer; transition: all 0.2s ease; display: inline-flex; align-items: center; justify-content: center; gap: 8px;">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path
-                                d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z">
-                            </path>
-                            <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
-                            <line x1="12" y1="22.08" x2="12" y2="12"></line>
+        <div class="modal-content status-tracking-modal-content" style="max-width: 940px; max-height: 94vh; overflow-y: auto; padding: 0; border-radius: 18px;">
+            <!-- Sticky Header -->
+            <div class="status-modal-sticky-header">
+                <div style="display: flex; align-items: center; gap: 12px; min-width: 0;">
+                    <div class="status-modal-header-icon">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                            stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
                         </svg>
-                        <span id="btnPayExcessText">ประสงค์เคลม + จ่ายส่วนต่าง (0 บาท)</span>
-                    </button>
-                    <button id="btnRefund" type="button"
-                        style="flex: 1; min-width: 250px; padding: 1rem 1.5rem; background: linear-gradient(135deg, #ef4444, #b91c1c); color: white; border: none; border-radius: 50px; font-weight: 700; font-size: 1rem; box-shadow: 0 4px 15px rgba(239, 68, 68, 0.4); cursor: pointer; transition: all 0.2s ease; display: inline-flex; align-items: center; justify-content: center; gap: 8px;">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <line x1="12" y1="1" x2="12" y2="23"></line>
-                            <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
-                        </svg>
-                        <span id="btnRefundText">ไม่ประสงค์เคลม + รับเงินคืน (0 บาท)</span>
-                    </button>
+                    </div>
+                    <div style="min-width: 0;">
+                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                            <h2 style="margin: 0; font-size: 1.2rem; font-weight: 800; color: #0f172a;">ติดตามสถานะการซ่อม</h2>
+                            <span id="statusHeaderClaimIdBadge" style="font-size: 0.78rem; font-weight: 800; padding: 2px 10px; border-radius: 999px; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;">-</span>
+                        </div>
+                        <div id="statusHeaderSubtitle" style="font-size: 0.8rem; color: #64748b; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">รายละเอียดความคืบหน้าและประวัติการซ่อม</div>
+                    </div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 10px; flex-shrink: 0;">
+                    <span id="fbClaimStatusPill" style="font-size: 0.78rem; font-weight: 700; padding: 4px 12px; border-radius: 999px; background: #e2e8f0; color: #334155;">-</span>
+                    <button type="button" id="topCloseStatusUpdateModal" class="modal-close-btn" title="ปิดหน้าต่าง">✕</button>
                 </div>
             </div>
 
-            <!-- Update Form -->
-            <div
-                style="background: linear-gradient(135deg, #eff6ff, #dbeafe); border-radius: 12px; padding: 1.5rem; margin-top: 1.5rem;">
-                <h3 style="margin-bottom: 1rem; font-size: 1rem; color: #1e40af;">📝 เพิ่มการอัปเดตใหม่</h3>
-                <div class="grid-row" style="gap: 0.75rem;">
-                    <div class="form-group">
-                        <label>รายละเอียดการอัปเดต *</label>
-                        <input type="text" id="updateTitle" placeholder="เช่น ส่งเครื่องไปศูนย์, ซ่อมเครื่อง, ทดสอบ"
-                            required>
+            <div style="padding: 1.25rem 1.5rem 1.5rem;">
+                <!-- Claim Info Bar -->
+                <div id="statusClaimInfo" class="status-claim-info-card"></div>
+
+                <!-- Cost Summary: 4-Column Financial Breakdown Card -->
+                <div id="statusCostSummary" style="margin-top: 1rem; background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 14px; padding: 0.9rem 1rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.65rem; flex-wrap: wrap; gap: 6px;">
+                        <span style="font-weight: 800; font-size: 0.92rem; color: #0f172a; display: inline-flex; align-items: center; gap: 6px;">
+                            📊 สรุปวงเงินความคุ้มครองและการชำระเงิน
+                        </span>
                     </div>
-                    <div class="form-group">
-                        <label>วันที่อัปเดต</label>
-                        <input type="date" id="updateDate">
+
+                    <!-- Top Row: 4 Equal Cards in 1 Row -->
+                    <div class="status-financial-grid">
+                        <!-- Box 1: วงเงินก่อนเคลมรอบนี้ -->
+                        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-top: 3.5px solid #3b82f6; border-radius: 10px; padding: 0.65rem 0.8rem; display: flex; flex-direction: column; gap: 3px;">
+                            <div style="font-size: 0.76rem; font-weight: 700; color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">1. วงเงินก่อนเคลมรอบนี้</div>
+                            <div id="fbCoverageBefore" style="font-size: 1.15rem; font-weight: 800; color: #1e40af; line-height: 1.2;">0 บาท</div>
+                            <div id="fbCoverageBeforeSub" style="font-size: 0.7rem; color: #64748b;">วงเงินสูงสุด: 0 บาท</div>
+                        </div>
+
+                        <!-- Box 2: ค่าซ่อมรวมทั้งหมด -->
+                        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-top: 3.5px solid #6366f1; border-radius: 10px; padding: 0.65rem 0.8rem; display: flex; flex-direction: column; gap: 3px;">
+                            <div style="font-size: 0.76rem; font-weight: 700; color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">2. ค่าซ่อมรวมทั้งหมด</div>
+                            <div id="statusTotalCost" style="font-size: 1.15rem; font-weight: 800; color: #312e81; line-height: 1.2;">0 บาท</div>
+                            <div style="font-size: 0.7rem; color: #64748b;">รวมค่าใช้จ่ายซ่อมทุกขั้นตอน</div>
+                        </div>
+
+                        <!-- Box 3: เคลมจากวงเงินประกัน -->
+                        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-top: 3.5px solid #0284c7; border-radius: 10px; padding: 0.65rem 0.8rem; display: flex; flex-direction: column; gap: 3px;">
+                            <div style="font-size: 0.76rem; font-weight: 700; color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">3. เคลมจากวงเงินประกัน</div>
+                            <div id="fbCoveredByWarranty" style="font-size: 1.15rem; font-weight: 800; color: #0284c7; line-height: 1.2;">0 บาท</div>
+                            <div id="fbCoveredByWarrantySub" style="font-size: 0.7rem; color: #64748b;">หักจากวงเงินคุ้มครองรอบนี้</div>
+                        </div>
+
+                        <!-- Box 4: วงเงินคงเหลือสุทธิ -->
+                        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-top: 3.5px solid #10b981; border-radius: 10px; padding: 0.65rem 0.8rem; display: flex; flex-direction: column; gap: 3px;">
+                            <div style="font-size: 0.76rem; font-weight: 700; color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">4. วงเงินคงเหลือสุทธิ</div>
+                            <div id="fbNetRemaining" style="font-size: 1.15rem; font-weight: 800; color: #059669; line-height: 1.2;">0 บาท</div>
+                            <div id="fbNetRemainingSub" style="font-size: 0.7rem; color: #64748b;">หลังหักเคลมรอบนี้</div>
+                        </div>
                     </div>
-                    <div class="form-group">
-                        <label>ชื่อศูนย์</label>
-                        <input type="text" id="updateCenterName"
-                            placeholder="เช่น ศูนย์ Apple Authorized / ศูนย์ซ่อม...">
+
+                    <!-- Bottom Row: Full-width Excess Payment & Receipt Bar -->
+                    <div id="fbExcessSummaryBar" style="margin-top: 0.6rem; background: #ffffff; border: 1px solid #e2e8f0; border-left: 4px solid #f59e0b; border-radius: 10px; padding: 0.55rem 0.9rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                        <div id="fbCoverageVsExcess" style="display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 0.85rem; color: #1e293b;">
+                            <span>💳 <strong>ยอดส่วนต่างที่ลูกค้าชำระเอง:</strong> <strong style="color: #d97706; font-size: 0.98rem;">0 บาท</strong></span>
+                        </div>
+                        <div id="fbExcessActionArea" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px;"></div>
                     </div>
-                    <div class="form-group">
-                        <label>สถานที่ตั้งศูนย์</label>
-                        <input type="text" id="updateCenterLocation" placeholder="เช่น สาขา..., จังหวัด...">
+                </div>
+
+                <!-- Over-Limit Decision Block (High Priority when active) -->
+                <div id="overLimitDecisionBlock"
+                    style="display: none; margin-top: 1rem; padding: 1.1rem 1.25rem; border-radius: 14px; border: 2px solid #f59e0b; background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%); box-shadow: 0 6px 18px rgba(245, 158, 11, 0.16);">
+                    <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 0.5rem;">
+                        <span style="font-size: 1.4rem;">⚠️</span>
+                        <div>
+                            <div style="font-weight: 800; color: #b45309; font-size: 1rem;">ค่าซ่อมเกินวงเงินคุ้มครอง! กรุณาบันทึกการตัดสินใจของลูกค้า</div>
+                            <div style="font-size: 0.82rem; color: #92400e;">เลือกแนวทางที่ลูกค้าตกลงด้านล่างเพื่อดำเนินการขั้นตอนต่อไป</div>
+                        </div>
                     </div>
-                    <div class="form-group">
-                        <label>เบอร์โทรศูนย์</label>
-                        <input type="text" id="updateCenterPhone" placeholder="เช่น 02-xxx-xxxx">
-                    </div>
-                    <div class="form-group">
-                        <label>ชื่อช่าง</label>
-                        <input type="text" id="updateTechnicianName" placeholder="เช่น คุณ...">
-                    </div>
-                    <div class="form-group">
-                        <label>เบอร์ติดต่อช่าง</label>
-                        <input type="text" id="updateTechnicianPhone" placeholder="เช่น 08x-xxx-xxxx">
-                    </div>
-                    <div class="form-group">
-                        <label>ค่าใช้จ่าย</label>
-                        <button type="button" id="toggleCostBtn" class="submit-btn"
-                            style="width: 100%; padding: 0.75rem; font-size: 0.95rem; background: linear-gradient(135deg, #f59e0b, #d97706);">
-                            ➕ เพิ่มค่าใช้จ่าย
+                    <div style="display: flex; gap: 0.85rem; flex-wrap: wrap; margin-top: 0.85rem;">
+                        <button id="btnPayExcess" type="button"
+                            style="flex: 1; min-width: 240px; padding: 0.85rem 1.25rem; background: linear-gradient(135deg, #f59e0b, #ea580c); color: white; border: none; border-radius: 12px; font-weight: 700; font-size: 0.95rem; box-shadow: 0 4px 12px rgba(245, 158, 11, 0.35); cursor: pointer; transition: all 0.2s ease; display: inline-flex; align-items: center; justify-content: center; gap: 8px;">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+                                <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+                                <line x1="12" y1="22.08" x2="12" y2="12"></line>
+                            </svg>
+                            <span id="btnPayExcessText">รับเครื่องคืน + จ่ายส่วนต่าง (0 บาท)</span>
+                        </button>
+                        <button id="btnRefund" type="button"
+                            style="flex: 1; min-width: 240px; padding: 0.85rem 1.25rem; background: linear-gradient(135deg, #ef4444, #b91c1c); color: white; border: none; border-radius: 12px; font-weight: 700; font-size: 0.95rem; box-shadow: 0 4px 12px rgba(239, 68, 68, 0.35); cursor: pointer; transition: all 0.2s ease; display: inline-flex; align-items: center; justify-content: center; gap: 8px;">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <line x1="12" y1="1" x2="12" y2="23"></line>
+                                <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+                            </svg>
+                            <span id="btnRefundText">ไม่รับเครื่อง + รับเงินคืน (0 บาท)</span>
                         </button>
                     </div>
-                    <div class="form-group full-width" id="updateCostSection" style="display:none; grid-column: 1 / -1; background: #fffbeb; border: 1px solid #fde68a; border-radius: 10px; padding: 12px; margin-top: 0.25rem;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
-                            <span style="font-weight: 700; color: #92400e; font-size: 0.92rem;">💰 รายการค่าใช้จ่ายในการอัปเดตนี้</span>
-                            <button type="button" id="removeCostBtn" class="btn-cancel"
-                                style="width: auto; padding: 4px 10px; font-size: 0.8rem; min-height: auto;">🗑️ ล้างทั้งหมด</button>
+                </div>
+
+                <!-- Timeline Section with Header & Collapse/Scroll -->
+                <div class="status-timeline-wrapper">
+                    <div class="status-timeline-header-bar">
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <span style="font-weight: 800; font-size: 0.94rem; color: #0f172a;">🕒 ไทม์ไลน์ความคืบหน้าการซ่อม</span>
+                            <span id="statusTimelineCountBadge" style="font-size: 0.74rem; font-weight: 700; background: #e0f2fe; color: #0369a1; padding: 2px 8px; border-radius: 999px;">1 ขั้นตอน</span>
                         </div>
-                        <div id="updateCostItemsList" style="display: flex; flex-direction: column; gap: 8px;"></div>
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px dashed #fcd34d; flex-wrap: wrap; gap: 8px;">
-                            <button type="button" id="addMoreCostItemBtn" class="submit-btn"
-                                style="width: auto; padding: 6px 14px; font-size: 0.85rem; background: linear-gradient(135deg, #f59e0b, #d97706);">
-                                ➕ เพิ่มรายการค่าใช้จ่าย
-                            </button>
-                            <div style="font-size: 0.95rem; font-weight: 700; color: #78350f;">
-                                รวมค่าใช้จ่ายรอบนี้: <span id="updateCostTotalDisplay" style="color: #d97706; font-size: 1.1rem;">0</span> บาท
+                        <button type="button" id="toggleTimelineExpandBtn" class="status-timeline-expand-btn">ย่อ/ขยายไทม์ไลน์</button>
+                    </div>
+                    <div id="statusTimeline" class="status-timeline status-timeline-scrollable"></div>
+                </div>
+
+                <!-- Action Mode Switcher Tabs (Update Step vs Complete Claim) -->
+                <div class="status-action-mode-tabs">
+                    <button type="button" id="statusModeTabUpdate" class="status-mode-tab-btn active" data-mode="update">
+                        <span class="tab-icon">📝</span>
+                        <div class="tab-text-wrap">
+                            <span class="tab-title">1. อัปเดตขั้นตอนการซ่อม</span>
+                            <span class="tab-sub">บันทึกความคืบหน้า, ศูนย์ซ่อม และค่าใช้จ่าย</span>
+                        </div>
+                    </button>
+                    <button type="button" id="statusModeTabComplete" class="status-mode-tab-btn" data-mode="complete">
+                        <span class="tab-icon">✅</span>
+                        <div class="tab-text-wrap">
+                            <span class="tab-title">2. ปิดงานเคลม (ส่งมอบเครื่อง)</span>
+                            <span class="tab-sub">เมื่อซ่อมเสร็จและลูกค้ามารับหรือจัดส่งคืน</span>
+                        </div>
+                    </button>
+                </div>
+
+                <!-- TAB 1: Update Form -->
+                <div id="updateFormSectionContainer"
+                    style="background: linear-gradient(135deg, #f8fafc, #eff6ff); border: 1.5px solid #bfdbfe; border-radius: 14px; padding: 1.25rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 0.75rem;">
+                        <h3 style="margin: 0; font-size: 1rem; font-weight: 800; color: #1e40af;">📝 บันทึกขั้นตอนการซ่อมใหม่</h3>
+                        <span style="font-size: 0.76rem; color: #475569;">คลิกปุ่มสถานะด่วนด้านล่างหรือพิมพ์รายละเอียดเอง</span>
+                    </div>
+
+                    <!-- Quick Status Preset Chips -->
+                    <div class="status-quick-chips-bar" id="statusQuickChipsBar">
+                        <button type="button" class="status-quick-chip" data-preset="ส่งเครื่องไปศูนย์ซ่อม">📦 ส่งเครื่องไปศูนย์ซ่อม</button>
+                        <button type="button" class="status-quick-chip" data-preset="ตรวจเช็คอาการและประเมินราคาซ่อม">🔍 ตรวจเช็คอาการ / ประเมินราคา</button>
+                        <button type="button" class="status-quick-chip" data-preset="กำลังดำเนินการซ่อม">🛠️ กำลังดำเนินการซ่อม</button>
+                        <button type="button" class="status-quick-chip" data-preset="รออะไหล่จากศูนย์">⏳ รออะไหล่</button>
+                        <button type="button" class="status-quick-chip" data-preset="ซ่อมเสร็จสิ้น อยู่ระหว่างตรวจสอบคุณภาพ (QC)">🧪 ซ่อมเสร็จ / ทดสอบเครื่อง</button>
+                        <button type="button" class="status-quick-chip" data-preset="ศูนย์ซ่อมจัดส่งเครื่องกลับสาขา">🚚 ส่งเครื่องกลับสาขา</button>
+                        <button type="button" class="status-quick-chip" data-preset="เครื่องถึงสาขาแล้ว แจ้งลูกค้ามารับเครื่อง">🏪 เครื่องถึงสาขา / รอลูกค้ามารับ</button>
+                    </div>
+
+                    <div class="grid-row" style="gap: 0.75rem; margin-top: 0.65rem;">
+                        <div class="form-group" style="grid-column: span 2;">
+                            <label>รายละเอียดการอัปเดต *</label>
+                            <input type="text" id="updateTitle" placeholder="เช่น ส่งเครื่องไปศูนย์, เปลี่ยนจอใหม่, ทดสอบเครื่องผ่านแล้ว"
+                                required>
+                        </div>
+                        <div class="form-group">
+                            <label>วันที่อัปเดต</label>
+                            <input type="date" id="updateDate">
+                        </div>
+
+                        <!-- Collapsible Service Center & Technician Info Bar -->
+                        <div class="form-group full-width" style="grid-column: 1 / -1; margin-top: 2px;">
+                            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 8px 12px;">
+                                <button type="button" id="toggleServiceCenterBtn" style="background: none; border: none; color: #1e40af; font-weight: 700; font-size: 0.86rem; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 0;">
+                                    <span id="toggleServiceCenterIcon">➕</span>
+                                    <span>ข้อมูลศูนย์ซ่อม / ช่างผู้ดูแล (คลิกเพื่อเปิดกรอกข้อมูล)</span>
+                                </button>
+                                <button type="button" id="fillLastServiceCenterBtn" style="display: none; background: #eff6ff; color: #1d4ed8; border: 1px solid #93c5fd; border-radius: 6px; padding: 4px 10px; font-size: 0.76rem; font-weight: 700; cursor: pointer;">
+                                    🔄 ดึงข้อมูลศูนย์/ช่างจากขั้นตอนล่าสุด
+                                </button>
+                            </div>
+
+                            <div id="serviceCenterFieldsGroup" style="display: none; margin-top: 8px; padding: 12px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px;">
+                                <div class="grid-row" style="gap: 0.75rem;">
+                                    <div class="form-group" style="margin: 0;">
+                                        <label>ชื่อศูนย์ซ่อม</label>
+                                        <input type="text" id="updateCenterName"
+                                            placeholder="เช่น ศูนย์ Apple Authorized / ร้านซ่อม...">
+                                    </div>
+                                    <div class="form-group" style="margin: 0;">
+                                        <label>สถานที่ตั้งศูนย์</label>
+                                        <input type="text" id="updateCenterLocation" placeholder="เช่น สาขา..., จังหวัด...">
+                                    </div>
+                                    <div class="form-group" style="margin: 0;">
+                                        <label>เบอร์โทรศูนย์</label>
+                                        <input type="text" id="updateCenterPhone" placeholder="เช่น 02-xxx-xxxx">
+                                    </div>
+                                    <div class="form-group" style="margin: 0;">
+                                        <label>ชื่อช่างผู้ซ่อม</label>
+                                        <input type="text" id="updateTechnicianName" placeholder="เช่น ช่าง...">
+                                    </div>
+                                    <div class="form-group" style="margin: 0;">
+                                        <label>เบอร์ติดต่อช่าง</label>
+                                        <input type="text" id="updateTechnicianPhone" placeholder="เช่น 08x-xxx-xxxx">
+                                    </div>
+                                </div>
                             </div>
                         </div>
-                        <input type="hidden" id="updateCost" value="0">
-                        <div id="updateCostCoveragePreview" style="display: none; margin-top: 10px; padding: 9px 12px; border-radius: 8px; font-size: 0.86rem; font-weight: 700; line-height: 1.4;"></div>
-                        <div style="margin-top: 6px; font-size: 0.82rem; color: #b45309;">* หากมีค่าใช้จ่าย ต้องแนบรูปหลักฐานอย่างน้อย 1 รูป</div>
-                    </div>
-                </div>
-                <div class="form-group full-width" id="updateEvidenceGroup" style="margin-top: 0.75rem; display:none;">
-                    <label>แนบรูปหลักฐานค่าใช้จ่าย (บังคับเมื่อมีค่าใช้จ่าย)</label>
-                    <input type="file" id="updateEvidenceImages" accept="image/*" multiple
-                        style="padding: 0.75rem; border: 2px dashed #f59e0b; border-radius: 8px; width: 100%; cursor: pointer; background: #fffbeb;">
-                    <div id="updateEvidencePreview" style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px;">
-                    </div>
-                </div>
-                <div class="form-group full-width" style="margin-top: 0.75rem;">
-                    <label>อัพโหลดรูปภาพประกอบ (รองรับหลายรูป)</label>
-                    <input type="file" id="updateImages" accept="image/*" multiple
-                        style="padding: 0.75rem; border: 2px dashed #93c5fd; border-radius: 8px; width: 100%; cursor: pointer; background: #eff6ff;">
-                    <div id="updateImagePreview" style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px;">
-                    </div>
-                </div>
-                <input type="hidden" id="statusUpdateClaimId">
-                <button type="button" id="submitUpdateBtn" class="submit-btn full-width"
-                    style="margin-top: 1rem; background: linear-gradient(135deg, #3b82f6, #2563eb);">
-                    💾 บันทึกการอัปเดต
-                </button>
-            </div>
 
-            <!-- Complete Section -->
-            <div id="completeSectionContainer"
-                style="background: linear-gradient(135deg, #f0fdf4, #dcfce7); border: 2px solid #86efac; border-radius: 12px; padding: 1.5rem; margin-top: 1.5rem;">
-                <h3 id="completeSectionTitle" style="margin-bottom: 0.75rem; font-size: 1.1rem; color: #166534;">✅ ปิดงานเคลม
-                    (คืนเครื่องให้ลูกค้า)</h3>
+                        <!-- Action Row: Add Cost & Upload Photos Side-by-Side -->
+                        <div class="form-group full-width" style="grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; align-items: start; margin-top: 2px;">
+                            <div style="background: #ffffff; border: 1px solid #fde68a; border-radius: 10px; padding: 10px 12px;">
+                                <label style="font-size: 0.82rem; font-weight: 700; color: #92400e; margin-bottom: 6px; display: block;">💰 ค่าใช้จ่ายในขั้นตอนนี้ (ถ้ามี)</label>
+                                <button type="button" id="toggleCostBtn" class="submit-btn"
+                                    style="width: 100%; padding: 0.6rem; font-size: 0.88rem; background: linear-gradient(135deg, #f59e0b, #d97706); margin: 0;">
+                                    ➕ เพิ่มรายการค่าใช้จ่าย
+                                </button>
+                            </div>
 
-                <div id="completeLockedNotice"
-                    style="display: none; background: #fff7ed; border: 1.5px solid #fb923c; border-radius: 10px; padding: 0.9rem 1.1rem; margin-bottom: 1rem; color: #9a3412; font-size: 0.9rem; align-items: flex-start; gap: 10px;">
-                    <span style="font-size: 1.35rem; line-height: 1;">🔒</span>
-                    <div>
-                        <div style="font-weight: 800; color: #c2410c; font-size: 0.95rem;">ล็อกการปิดงานเคลมชั่วคราว (สถานะ: รอการตัดสินใจจากลูกค้า)</div>
-                        <div style="font-size: 0.84rem; font-weight: 500; color: #9a3412; margin-top: 3px;">ไม่สามารถปิดงานหรือส่งมอบเครื่องได้ในขณะนี้ กรุณาบันทึกการตัดสินใจของลูกค้าและรับชำระเงินส่วนต่าง (หรือคืนเงินชดเชย) ในกล่องด้านบนให้เรียบร้อยก่อน</div>
-                    </div>
-                </div>
-
-                <div id="completeFormBody">
-
-                <div class="form-group full-width" style="margin-bottom: 1rem;">
-                    <label style="font-weight: 600; color: #15803d;">รูปแบบการคืนเครื่อง *</label>
-                    <div class="radio-options" style="margin-top: 0.5rem;">
-                        <label class="radio-label">
-                            <input type="radio" name="completeReturnMethod" value="pickup">
-                            <span class="radio-custom"></span>มารับเองที่สาขา
-                        </label>
-                        <label class="radio-label">
-                            <input type="radio" name="completeReturnMethod" value="delivery">
-                            <span class="radio-custom"></span>จัดส่ง (Delivery)
-                        </label>
-                    </div>
-                </div>
-
-                <!-- 1. Pickup Dynamic Form -->
-                <div id="completePickupGroup"
-                    style="display: none; margin-bottom: 1rem; padding: 1rem; background: rgba(255,255,255,0.6); border-radius: 8px;">
-                    <div class="form-group full-width">
-                        <label>ระบุสาขาที่ลูกค้ามารับ *</label>
-                        <input type="text" id="completePickupBranch" placeholder="เช่น สาขาพิพิธภักดี">
-                    </div>
-
-                    <div class="grid-row" style="margin-top: 1rem;">
-                        <div class="form-group" style="margin-top:0;">
-                            <label>1. รูปเครื่อง (Device Photo) *</label>
-                            <input type="file" id="completeDeviceImagePickup" accept="image/*" multiple
-                                style="padding: 0.5rem; border: 1px dashed #22c55e; border-radius: 6px; width: 100%; cursor: pointer;">
-                            <div id="previewDevicePickup" style="margin-top: 5px; height: 60px;"></div>
+                            <div style="background: #ffffff; border: 1px solid #bfdbfe; border-radius: 10px; padding: 10px 12px;">
+                                <label style="font-size: 0.82rem; font-weight: 700; color: #1e40af; margin-bottom: 6px; display: block;">📷 รูปภาพประกอบขั้นตอนนี้ (ถ้ามี)</label>
+                                <input type="file" id="updateImages" accept="image/*" multiple
+                                    style="padding: 0.45rem; border: 1.5px dashed #93c5fd; border-radius: 8px; width: 100%; cursor: pointer; background: #eff6ff; font-size: 0.82rem;">
+                                <div id="updateImagePreview" style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px;"></div>
+                            </div>
                         </div>
-                        <div class="form-group" style="margin-top:0;">
-                            <label>2. รูปตอนลูกค้ามารับเครื่อง *</label>
-                            <input type="file" id="completeCustomerImage" accept="image/*" multiple
-                                style="padding: 0.5rem; border: 1px dashed #22c55e; border-radius: 6px; width: 100%; cursor: pointer;">
-                            <div id="previewCustomerPickup" style="margin-top: 5px; height: 60px;"></div>
-                        </div>
-                    </div>
-                </div>
 
-                <!-- 2. Delivery Dynamic Form -->
-                <div id="completeDeliveryGroup"
-                    style="display: none; margin-bottom: 1rem; padding: 1rem; background: rgba(255,255,255,0.6); border-radius: 8px;">
-                    <div class="form-group full-width" style="margin-bottom: 1rem;">
-                        <label>ที่อยู่จัดส่ง *</label>
-                        <div class="radio-options"
-                            style="flex-direction: column; gap: 0.5rem; align-items: flex-start; margin-top: 0.5rem;">
-                            <label class="radio-label">
-                                <input type="radio" name="completeDeliveryAddressType" value="original">
-                                <span class="radio-custom"></span>ใช้ที่อยู่เดิมจากเอกสารเคลม
-                                <div id="displayOriginalAddress"
-                                    style="font-size: 0.8rem; color: #475569; margin-left: 28px; margin-top: 2px;">-
+                        <div class="form-group full-width" id="updateCostSection" style="display:none; grid-column: 1 / -1; background: #fffbeb; border: 1.5px solid #fcd34d; border-radius: 10px; padding: 12px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
+                                <span style="font-weight: 800; color: #92400e; font-size: 0.9rem;">💰 รายการค่าใช้จ่ายในการอัปเดตนี้</span>
+                                <button type="button" id="removeCostBtn" class="btn-cancel"
+                                    style="width: auto; padding: 4px 10px; font-size: 0.78rem; min-height: auto;">🗑️ ล้างค่าใช้จ่ายทั้งหมด</button>
+                            </div>
+                            <div id="updateCostItemsList" style="display: flex; flex-direction: column; gap: 8px;"></div>
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px dashed #fcd34d; flex-wrap: wrap; gap: 8px;">
+                                <button type="button" id="addMoreCostItemBtn" class="submit-btn"
+                                    style="width: auto; padding: 6px 14px; font-size: 0.84rem; background: linear-gradient(135deg, #f59e0b, #d97706); margin: 0;">
+                                    ➕ เพิ่มรายการย่อย
+                                </button>
+                                <div style="font-size: 0.95rem; font-weight: 800; color: #78350f;">
+                                    รวมค่าใช้จ่ายรอบนี้: <span id="updateCostTotalDisplay" style="color: #d97706; font-size: 1.1rem;">0</span> บาท
                                 </div>
-                            </label>
-                            <label class="radio-label">
-                                <input type="radio" name="completeDeliveryAddressType" value="new">
-                                <span class="radio-custom"></span>ระบุที่อยู่ใหม่
-                            </label>
-                        </div>
-                        <div id="completeNewAddressGroup" style="display: none; margin-top: 0.75rem;">
-                            <textarea id="completeNewAddress" rows="3" placeholder="ระบุพิกัดที่อยู่จัดส่งใหม่..."
-                                style="width: 100%; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0.5rem;"></textarea>
+                            </div>
+                            <input type="hidden" id="updateCost" value="0">
+                            <div id="updateCostCoveragePreview" style="display: none; margin-top: 10px; padding: 9px 12px; border-radius: 8px; font-size: 0.86rem; font-weight: 700; line-height: 1.4;"></div>
+                            <div style="margin-top: 6px; font-size: 0.8rem; color: #b45309;">* หากมีค่าใช้จ่าย กรุณาแนบรูปสลิป/ใบเสร็จหลักฐานในรายการ</div>
                         </div>
                     </div>
 
-                    <div class="grid-row" style="row-gap: 1rem;">
-                        <div class="form-group" style="margin-top:0;">
-                            <label>1. รูปเครื่อง (Device Photo) *</label>
-                            <input type="file" id="completeDeviceImageDelivery" accept="image/*" multiple
-                                style="padding: 0.5rem; border: 1px dashed #22c55e; border-radius: 6px; width: 100%; cursor: pointer;">
-                            <div id="previewDeviceDelivery" style="margin-top: 5px; height: 60px;"></div>
+                    <div class="form-group full-width" id="updateEvidenceGroup" style="margin-top: 0.75rem; display:none;">
+                        <label>แนบรูปหลักฐานค่าใช้จ่าย (บังคับเมื่อมีค่าใช้จ่าย)</label>
+                        <input type="file" id="updateEvidenceImages" accept="image/*" multiple
+                            style="padding: 0.75rem; border: 2px dashed #f59e0b; border-radius: 8px; width: 100%; cursor: pointer; background: #fffbeb;">
+                        <div id="updateEvidencePreview" style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px;">
                         </div>
-                        <div class="form-group" style="margin-top:0;">
-                            <label>2. รูปกล่องเมื่อแพ็คเสร็จ *</label>
-                            <input type="file" id="completeBoxImage" accept="image/*" multiple
-                                style="padding: 0.5rem; border: 1px dashed #22c55e; border-radius: 6px; width: 100%; cursor: pointer;">
-                            <div id="previewBoxDelivery" style="margin-top: 5px; height: 60px;"></div>
+                    </div>
+
+                    <input type="hidden" id="statusUpdateClaimId">
+                    <button type="button" id="submitUpdateBtn" class="submit-btn full-width"
+                        style="margin-top: 1rem; background: linear-gradient(135deg, #2563eb, #1d4ed8); font-size: 0.98rem; padding: 0.85rem;">
+                        💾 บันทึกขั้นตอนการซ่อม
+                    </button>
+                </div>
+
+                <!-- TAB 2: Complete Section -->
+                <div id="completeSectionContainer"
+                    style="display: none; background: linear-gradient(135deg, #f0fdf4, #dcfce7); border: 2px solid #86efac; border-radius: 14px; padding: 1.25rem;">
+                    <h3 id="completeSectionTitle" style="margin-bottom: 0.75rem; font-size: 1.05rem; font-weight: 800; color: #166534;">✅ ปิดงานเคลม (ส่งมอบเครื่องคืนลูกค้า)</h3>
+
+                    <div id="completeLockedNotice"
+                        style="display: none; background: #fff7ed; border: 1.5px solid #fb923c; border-radius: 10px; padding: 0.9rem 1.1rem; margin-bottom: 1rem; color: #9a3412; font-size: 0.9rem; align-items: flex-start; gap: 10px;">
+                        <span style="font-size: 1.35rem; line-height: 1;">🔒</span>
+                        <div>
+                            <div style="font-weight: 800; color: #c2410c; font-size: 0.95rem;">ล็อกการปิดงานเคลมชั่วคราว (สถานะ: รอการตัดสินใจจากลูกค้า)</div>
+                            <div style="font-size: 0.84rem; font-weight: 500; color: #9a3412; margin-top: 3px;">ไม่สามารถปิดงานหรือส่งมอบเครื่องได้ในขณะนี้ กรุณาบันทึกการตัดสินใจของลูกค้าและรับชำระเงินส่วนต่าง (หรือคืนเงินชดเชย) ในกล่องสีส้มด้านบนให้เรียบร้อยก่อน</div>
                         </div>
-                        <div class="form-group" style="margin-top:0; grid-column: 1 / -1;">
-                            <label>3. รูปใบเสร็จส่งของ/Tracking *</label>
-                            <input type="file" id="completeReceiptImage" accept="image/*" multiple
-                                style="padding: 0.5rem; border: 1px dashed #22c55e; border-radius: 6px; width: 100%; cursor: pointer;">
-                            <div id="previewReceiptDelivery" style="margin-top: 5px; height: 60px;"></div>
+                    </div>
+
+                    <div id="completeFormBody">
+                        <div class="form-group full-width" style="margin-bottom: 1rem;">
+                            <label style="font-weight: 700; color: #15803d;">เลือกรูปแบบการส่งมอบเครื่องคืนลูกค้า *</label>
+                            <div class="radio-options" style="margin-top: 0.5rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px;">
+                                <label class="radio-label" style="background: #ffffff; border: 1.5px solid #bbf7d0; border-radius: 10px; padding: 10px 14px; margin: 0;">
+                                    <input type="radio" name="completeReturnMethod" value="pickup">
+                                    <span class="radio-custom"></span>🏪 ลูกค้ามารับเองที่สาขา
+                                </label>
+                                <label class="radio-label" style="background: #ffffff; border: 1.5px solid #bbf7d0; border-radius: 10px; padding: 10px 14px; margin: 0;">
+                                    <input type="radio" name="completeReturnMethod" value="delivery">
+                                    <span class="radio-custom"></span>🚚 จัดส่งพัสดุ (Delivery)
+                                </label>
+                            </div>
                         </div>
+
+                        <!-- 1. Pickup Dynamic Form -->
+                        <div id="completePickupGroup"
+                            style="display: none; margin-bottom: 1rem; padding: 1rem; background: rgba(255,255,255,0.85); border: 1px solid #bbf7d0; border-radius: 10px;">
+                            <div class="form-group full-width">
+                                <label>ระบุสาขาที่ลูกค้ามารับ *</label>
+                                <input type="text" id="completePickupBranch" placeholder="เช่น สาขาพิพิธภักดี">
+                            </div>
+
+                            <div class="grid-row" style="margin-top: 1rem;">
+                                <div class="form-group" style="margin-top:0;">
+                                    <label>1. รูปเครื่อง (Device Photo) *</label>
+                                    <input type="file" id="completeDeviceImagePickup" accept="image/*" multiple
+                                        style="padding: 0.5rem; border: 1px dashed #22c55e; border-radius: 6px; width: 100%; cursor: pointer; background: #f0fdf4;">
+                                    <div id="previewDevicePickup" style="margin-top: 5px; min-height: 20px; display: flex; gap: 6px; flex-wrap: wrap;"></div>
+                                </div>
+                                <div class="form-group" style="margin-top:0;">
+                                    <label>2. รูปตอนลูกค้ามารับเครื่อง *</label>
+                                    <input type="file" id="completeCustomerImage" accept="image/*" multiple
+                                        style="padding: 0.5rem; border: 1px dashed #22c55e; border-radius: 6px; width: 100%; cursor: pointer; background: #f0fdf4;">
+                                    <div id="previewCustomerPickup" style="margin-top: 5px; min-height: 20px; display: flex; gap: 6px; flex-wrap: wrap;"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 2. Delivery Dynamic Form -->
+                        <div id="completeDeliveryGroup"
+                            style="display: none; margin-bottom: 1rem; padding: 1rem; background: rgba(255,255,255,0.85); border: 1px solid #bbf7d0; border-radius: 10px;">
+                            <div class="form-group full-width" style="margin-bottom: 1rem;">
+                                <label>ที่อยู่จัดส่ง *</label>
+                                <div class="radio-options"
+                                    style="flex-direction: column; gap: 0.5rem; align-items: flex-start; margin-top: 0.5rem;">
+                                    <label class="radio-label">
+                                        <input type="radio" name="completeDeliveryAddressType" value="original">
+                                        <span class="radio-custom"></span>ใช้ที่อยู่เดิมจากเอกสารเคลม
+                                        <div id="displayOriginalAddress"
+                                            style="font-size: 0.8rem; color: #475569; margin-left: 28px; margin-top: 2px;">-
+                                        </div>
+                                    </label>
+                                    <label class="radio-label">
+                                        <input type="radio" name="completeDeliveryAddressType" value="new">
+                                        <span class="radio-custom"></span>ระบุที่อยู่ใหม่
+                                    </label>
+                                </div>
+                                <div id="completeNewAddressGroup" style="display: none; margin-top: 0.75rem;">
+                                    <textarea id="completeNewAddress" rows="3" placeholder="ระบุพิกัดที่อยู่จัดส่งใหม่..."
+                                        style="width: 100%; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0.5rem;"></textarea>
+                                </div>
+                            </div>
+
+                            <div class="grid-row" style="row-gap: 1rem;">
+                                <div class="form-group" style="margin-top:0;">
+                                    <label>1. รูปเครื่อง (Device Photo) *</label>
+                                    <input type="file" id="completeDeviceImageDelivery" accept="image/*" multiple
+                                        style="padding: 0.5rem; border: 1px dashed #22c55e; border-radius: 6px; width: 100%; cursor: pointer; background: #f0fdf4;">
+                                    <div id="previewDeviceDelivery" style="margin-top: 5px; min-height: 20px; display: flex; gap: 6px; flex-wrap: wrap;"></div>
+                                </div>
+                                <div class="form-group" style="margin-top:0;">
+                                    <label>2. รูปกล่องเมื่อแพ็คเสร็จ *</label>
+                                    <input type="file" id="completeBoxImage" accept="image/*" multiple
+                                        style="padding: 0.5rem; border: 1px dashed #22c55e; border-radius: 6px; width: 100%; cursor: pointer; background: #f0fdf4;">
+                                    <div id="previewBoxDelivery" style="margin-top: 5px; min-height: 20px; display: flex; gap: 6px; flex-wrap: wrap;"></div>
+                                </div>
+                                <div class="form-group" style="margin-top:0; grid-column: 1 / -1;">
+                                    <label>3. รูปใบเสร็จส่งของ/Tracking *</label>
+                                    <input type="file" id="completeReceiptImage" accept="image/*" multiple
+                                        style="padding: 0.5rem; border: 1px dashed #22c55e; border-radius: 6px; width: 100%; cursor: pointer; background: #f0fdf4;">
+                                    <div id="previewReceiptDelivery" style="margin-top: 5px; min-height: 20px; display: flex; gap: 6px; flex-wrap: wrap;"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <button type="button" id="completeClaimBtn" class="submit-btn full-width"
+                            style="margin-top: 0.5rem; background: linear-gradient(135deg, #22c55e, #16a34a); font-size: 1.05rem; padding: 0.9rem; display: none;">
+                            🎉 ยืนยันปิดงานเคลมและส่งมอบเครื่อง
+                        </button>
                     </div>
                 </div>
 
-                <button type="button" id="completeClaimBtn" class="submit-btn full-width"
-                    style="margin-top: 0.5rem; background: linear-gradient(135deg, #22c55e, #16a34a); font-size: 1.1rem; padding: 1rem; display: none;">
-                    🎉 ยืนยันปิดงานเคลม
-                </button>
+                <!-- Footer Close Button -->
+                <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 1.15rem; padding-top: 0.85rem; border-top: 1px solid #e2e8f0;">
+                    <button type="button" id="closeStatusUpdateModal" class="cancel-btn">✕ ปิดหน้าต่าง</button>
                 </div>
-            </div>
-
-            <!-- Close Button -->
-            <div style="display: flex; gap: 10px; justify-content: center; margin-top: 1.5rem;">
-                <button type="button" id="closeStatusUpdateModal" class="btn-cancel">✕ ปิด</button>
             </div>
         </div>
     </div>

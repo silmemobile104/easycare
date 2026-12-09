@@ -749,12 +749,13 @@ const InstallmentPlanSchema = new mongoose.Schema({
 }, { collection: 'installmentPlans' });
 const InstallmentPlan = mongoose.model('InstallmentPlan', InstallmentPlanSchema);
 
-// HqSettlement Schema (บันทึกรับเงินโอนจากสำนักงานใหญ่ SilminMobile / รับคืนเงินยืม)
+// HqSettlement Schema (บันทึกรับเงินโอน/เงินสดจากสำนักงานใหญ่ SilminMobile / รับคืนเงินยืม)
 const HqSettlementSchema = new mongoose.Schema({
     transferDate: { type: Date, required: true, default: Date.now },
     amount: { type: Number, required: true },
     channel: { type: String, default: 'โอนเงินเข้าบัญชี' },
     bankAccount: { type: String },
+    cashReceiver: { type: String, default: '' },
     refNumber: { type: String },
     remark: { type: String },
     evidenceUrls: [String],
@@ -778,7 +779,10 @@ const LoanSchema = new mongoose.Schema({
     loanAmount: { type: Number, required: true },
     repaidAmount: { type: Number, default: 0 },
     remainingAmount: { type: Number, required: true },
-    fundSource: { type: String, default: '-' },
+    channel: { type: String, default: 'เงินสด' },
+    bankAccount: { type: String, default: '' },
+    cashReceiver: { type: String, default: '' },
+    fundSource: { type: String, default: 'เงินสด' },
     branch: { type: String, default: '-' },
     reason: { type: String, required: true },
     evidenceUrls: [String],
@@ -790,6 +794,8 @@ const LoanSchema = new mongoose.Schema({
         repaymentNo: Number,
         repaymentDate: { type: Date, default: Date.now },
         amount: Number,
+        channel: { type: String, default: 'โอนเงินเข้าบัญชี' },
+        cashReceiver: { type: String, default: '' },
         fundDestination: { type: String, default: '-' },
         evidenceUrls: [String],
         evidenceUrl: String,
@@ -8239,9 +8245,9 @@ async function getFinanceDeductions(startDate, endDate) {
                 unpaidCount: {
                     $sum: {
                         $cond: [
-                            { $eq: ["$financeReceived", true] },
-                            0,
-                            1
+                            { $and: [{ $ne: ["$financeReceived", true] }, { $gt: [{ $ifNull: ["$financedAmount", 0] }, 0] }] },
+                            1,
+                            0
                         ]
                     }
                 },
@@ -8257,7 +8263,7 @@ async function getFinanceDeductions(startDate, endDate) {
                 cashFinanceCount: {
                     $sum: {
                         $cond: [
-                            { $and: [{ $eq: ["$financeReceived", true] }, { $eq: ["$receivedAsCash", true] }] },
+                            { $and: [{ $eq: ["$financeReceived", true] }, { $eq: ["$receivedAsCash", true] }, { $gt: [{ $ifNull: ["$financedAmount", 0] }, 0] }] },
                             1,
                             0
                         ]
@@ -8291,12 +8297,14 @@ async function getFinanceDeductions(startDate, endDate) {
             amount = parseFloat(String(tx.financeDisplay).replace(/[^0-9.]/g, '')) || 0;
         }
 
-        if (tx.financeReceived !== true) {
-            totalUnpaid += amount;
-            unpaidFinanceCount += 1;
-        } else if (tx.receivedAsCash === true) {
-            totalCashFinance += amount;
-            cashFinanceCount += 1;
+        if (amount > 0) {
+            if (tx.financeReceived !== true) {
+                totalUnpaid += amount;
+                unpaidFinanceCount += 1;
+            } else if (tx.receivedAsCash === true) {
+                totalCashFinance += amount;
+                cashFinanceCount += 1;
+            }
         }
     });
 
@@ -8361,6 +8369,66 @@ app.get('/api/finance/hq-settlement/summary', async (req, res) => {
                             $cond: [{ $eq: ['$sourceType', 'loan_repay'] }, '$amount', 0]
                         }
                     },
+                    receivedCash: {
+                        $sum: {
+                            $cond: [{ $eq: ['$channel', 'เงินสด'] }, '$amount', 0]
+                        }
+                    },
+                    receivedCashCount: {
+                        $sum: {
+                            $cond: [{ $eq: ['$channel', 'เงินสด'] }, 1, 0]
+                        }
+                    },
+                    receivedTransfer: {
+                        $sum: {
+                            $cond: [{ $ne: ['$channel', 'เงินสด'] }, '$amount', 0]
+                        }
+                    },
+                    receivedTransferCount: {
+                        $sum: {
+                            $cond: [{ $ne: ['$channel', 'เงินสด'] }, 1, 0]
+                        }
+                    },
+                    hqCashReceived: {
+                        $sum: {
+                            $cond: [{ $and: [{ $ne: ['$sourceType', 'loan_repay'] }, { $eq: ['$channel', 'เงินสด'] }] }, '$amount', 0]
+                        }
+                    },
+                    hqCashCount: {
+                        $sum: {
+                            $cond: [{ $and: [{ $ne: ['$sourceType', 'loan_repay'] }, { $eq: ['$channel', 'เงินสด'] }] }, 1, 0]
+                        }
+                    },
+                    hqTransferReceived: {
+                        $sum: {
+                            $cond: [{ $and: [{ $ne: ['$sourceType', 'loan_repay'] }, { $ne: ['$channel', 'เงินสด'] }] }, '$amount', 0]
+                        }
+                    },
+                    hqTransferCount: {
+                        $sum: {
+                            $cond: [{ $and: [{ $ne: ['$sourceType', 'loan_repay'] }, { $ne: ['$channel', 'เงินสด'] }] }, 1, 0]
+                        }
+                    },
+                    loanRepaidCash: {
+                        $sum: {
+                            $cond: [{ $and: [{ $eq: ['$sourceType', 'loan_repay'] }, { $eq: ['$channel', 'เงินสด'] }] }, '$amount', 0]
+                        }
+                    },
+                    loanRepaidCashCount: {
+                        $sum: {
+                            $cond: [{ $and: [{ $eq: ['$sourceType', 'loan_repay'] }, { $eq: ['$channel', 'เงินสด'] }] }, 1, 0]
+                        }
+                    },
+                    loanRepaidTransfer: {
+                        $sum: {
+                            $cond: [{ $and: [{ $eq: ['$sourceType', 'loan_repay'] }, { $ne: ['$channel', 'เงินสด'] }] }, '$amount', 0]
+                        }
+                    },
+                    loanRepaidTransferCount: {
+                        $sum: {
+                            $cond: [{ $and: [{ $eq: ['$sourceType', 'loan_repay'] }, { $ne: ['$channel', 'เงินสด'] }] }, 1, 0]
+                        }
+                    },
                     count: { $sum: 1 }
                 }
             }
@@ -8369,6 +8437,18 @@ app.get('/api/finance/hq-settlement/summary', async (req, res) => {
         const totalReceived = Number(hqAgg?.[0]?.totalReceived || 0);
         const hqReceived = Number(hqAgg?.[0]?.hqReceived || 0);
         const loanRepaidReceived = Number(hqAgg?.[0]?.loanRepaidReceived || 0);
+        const receivedCash = Number(hqAgg?.[0]?.receivedCash || 0);
+        const receivedCashCount = Number(hqAgg?.[0]?.receivedCashCount || 0);
+        const receivedTransfer = Number(hqAgg?.[0]?.receivedTransfer || 0);
+        const receivedTransferCount = Number(hqAgg?.[0]?.receivedTransferCount || 0);
+        const hqCashReceived = Number(hqAgg?.[0]?.hqCashReceived || 0);
+        const hqCashCount = Number(hqAgg?.[0]?.hqCashCount || 0);
+        const hqTransferReceived = Number(hqAgg?.[0]?.hqTransferReceived || 0);
+        const hqTransferCount = Number(hqAgg?.[0]?.hqTransferCount || 0);
+        const loanRepaidCash = Number(hqAgg?.[0]?.loanRepaidCash || 0);
+        const loanRepaidCashCount = Number(hqAgg?.[0]?.loanRepaidCashCount || 0);
+        const loanRepaidTransfer = Number(hqAgg?.[0]?.loanRepaidTransfer || 0);
+        const loanRepaidTransferCount = Number(hqAgg?.[0]?.loanRepaidTransferCount || 0);
         const count = Number(hqAgg?.[0]?.count || 0);
 
         // รวมยอดหนี้คงค้างรอคืนจากเมนูบันทึกให้ยืม (Loan)
@@ -8395,6 +8475,8 @@ app.get('/api/finance/hq-settlement/summary', async (req, res) => {
 
         res.json({
             success: true,
+            startDate: startDate || null,
+            endDate: endDate || null,
             totalNetProfit, // ร่วมกับรายจ่าย ไม่หักรายจ่ายออก, หักยอดรอไฟแนนซ์, ยอดรับเงินสดไฟแนนซ์ และเงินทอนออกแล้ว
             totalIncome,
             totalIncomeCount,
@@ -8409,6 +8491,18 @@ app.get('/api/finance/hq-settlement/summary', async (req, res) => {
             totalReceived,       // รวมยอดเงินที่ได้รับชำระทั้งหมด (Silmin + คืนเงินยืม)
             hqReceived,          // ยอดที่ได้รับจาก Silmin บริษัทแม่
             loanRepaidReceived,  // ยอดที่ได้รับชำระคืนจากเงินยืม
+            receivedCash,        // ยอดที่รับชำระรูปแบบเงินสดทั้งหมด
+            receivedCashCount,
+            receivedTransfer,    // ยอดที่รับชำระรูปแบบโอนเงิน/เช็ค/อื่นๆ ทั้งหมด
+            receivedTransferCount,
+            hqCashReceived,
+            hqCashCount,
+            hqTransferReceived,
+            hqTransferCount,
+            loanRepaidCash,
+            loanRepaidCashCount,
+            loanRepaidTransfer,
+            loanRepaidTransferCount,
             remainingBalance,    // ยอดหนี้คงค้างรวม (หนี้ Silmin + ยอดหนี้คงค้างรอคืนจากเงินยืม)
             rawHqRemainingBalance, // ยอดหนี้คงค้างเฉพาะ Silmin
             loanRemainingAmount, // ยอดหนี้คงค้างรอคืนจากเงินยืม
@@ -8420,10 +8514,10 @@ app.get('/api/finance/hq-settlement/summary', async (req, res) => {
     }
 });
 
-// 2. ดึงรายการประวัติการรับเงินโอนจาก สนง.ใหญ่
+// 2. ดึงรายการประวัติการรับเงินโอน/เงินสดจาก สนง.ใหญ่
 app.get('/api/finance/hq-settlement', async (req, res) => {
     try {
-        const { startDate, endDate, search } = req.query;
+        const { startDate, endDate, search, channel } = req.query;
         const match = {};
         if (startDate) {
             match.transferDate = { ...(match.transferDate || {}), $gte: new Date(String(startDate)) };
@@ -8431,12 +8525,16 @@ app.get('/api/finance/hq-settlement', async (req, res) => {
         if (endDate) {
             match.transferDate = { ...(match.transferDate || {}), $lte: new Date(String(endDate) + 'T23:59:59.999Z') };
         }
+        if (channel && channel !== 'all') {
+            match.channel = String(channel);
+        }
         if (search) {
             const regex = new RegExp(String(search).trim(), 'i');
             match.$or = [
                 { remark: regex },
                 { channel: regex },
                 { bankAccount: regex },
+                { cashReceiver: regex },
                 { refNumber: regex },
                 { recordedBy: regex },
                 { borrowerName: regex }
@@ -8451,21 +8549,30 @@ app.get('/api/finance/hq-settlement', async (req, res) => {
     }
 });
 
-// 3. บันทึกรายการรับเงินโอนใหม่จาก สนง.ใหญ่
+// 3. บันทึกรายการรับเงินโอน/เงินสดใหม่จาก สนง.ใหญ่
 app.post('/api/finance/hq-settlement', async (req, res) => {
     try {
-        const { transferDate, amount, channel, bankAccount, refNumber, remark, evidenceUrls, evidenceUrl, staffName } = req.body;
+        const { transferDate, amount, channel, bankAccount, cashReceiver, refNumber, remark, evidenceUrls, evidenceUrl, staffName } = req.body;
         if (!amount || Number(amount) <= 0) {
             return res.status(400).json({ success: false, message: 'กรุณาระบุจำนวนเงินที่ถูกต้อง' });
         }
 
         const urls = Array.isArray(evidenceUrls) ? evidenceUrls : (evidenceUrl ? [evidenceUrl] : []);
+        const resolvedChannel = channel || 'โอนเงินเข้าบัญชี';
+        const isCash = resolvedChannel === 'เงินสด';
+        const cleanCashReceiver = (cashReceiver !== undefined && String(cashReceiver).trim())
+            ? String(cashReceiver).trim()
+            : (isCash && bankAccount && bankAccount !== '-' ? String(bankAccount).trim() : '');
+        const resolvedBankAccount = isCash
+            ? (cleanCashReceiver || 'รับเงินสด')
+            : (bankAccount && String(bankAccount).trim() ? String(bankAccount).trim() : '-');
 
         const settlement = await HqSettlement.create({
             transferDate: transferDate ? new Date(transferDate) : new Date(),
             amount: Number(amount),
-            channel: channel || 'โอนเงินเข้าบัญชี',
-            bankAccount: bankAccount || '-',
+            channel: resolvedChannel,
+            bankAccount: resolvedBankAccount,
+            cashReceiver: isCash ? cleanCashReceiver : '',
             refNumber: refNumber || '-',
             remark: remark || '',
             evidenceUrls: urls,
@@ -8473,7 +8580,7 @@ app.post('/api/finance/hq-settlement', async (req, res) => {
             recordedBy: staffName || 'System'
         });
 
-        await logAction('HQ Settlement', `บันทึกรับเงินโอนจากสำนักงานใหญ่ (SilminMobile) จำนวน ${Number(amount).toLocaleString('th-TH')} บาท`, staffName || 'System');
+        await logAction('HQ Settlement', `บันทึกรับชำระหนี้ (${resolvedChannel}) จากสำนักงานใหญ่ จำนวน ${Number(amount).toLocaleString('th-TH')} บาท`, staffName || 'System');
 
         res.status(201).json({ success: true, data: settlement });
     } catch (err) {
@@ -8494,11 +8601,11 @@ app.get('/api/finance/hq-settlement/:id', async (req, res) => {
     }
 });
 
-// แก้ไขรายการรับเงินโอน
+// แก้ไขรายการรับเงินโอน/เงินสด
 app.put('/api/finance/hq-settlement/:id', async (req, res) => {
     try {
         const { id } = req.params;
-        const { transferDate, amount, channel, bankAccount, refNumber, remark, evidenceUrls, evidenceUrl, staffName } = req.body;
+        const { transferDate, amount, channel, bankAccount, cashReceiver, refNumber, remark, evidenceUrls, evidenceUrl, staffName } = req.body;
         if (!amount || Number(amount) <= 0) {
             return res.status(400).json({ success: false, message: 'กรุณาระบุจำนวนเงินที่ถูกต้อง' });
         }
@@ -8507,12 +8614,23 @@ app.put('/api/finance/hq-settlement/:id', async (req, res) => {
         if (!oldItem) return res.status(404).json({ success: false, message: 'ไม่พบรายการดังกล่าว' });
 
         const urls = Array.isArray(evidenceUrls) ? evidenceUrls : (evidenceUrl ? [evidenceUrl] : []);
+        const resolvedChannel = channel || oldItem.channel || 'โอนเงินเข้าบัญชี';
+        const isCash = resolvedChannel === 'เงินสด';
+        const cleanCashReceiver = isCash
+            ? ((cashReceiver !== undefined && String(cashReceiver).trim())
+                ? String(cashReceiver).trim()
+                : (bankAccount && bankAccount !== '-' ? String(bankAccount).trim() : (oldItem.cashReceiver || '')))
+            : '';
+        const resolvedBankAccount = isCash
+            ? (cleanCashReceiver || 'รับเงินสด')
+            : (bankAccount !== undefined ? (String(bankAccount).trim() || '-') : oldItem.bankAccount);
 
         const updateData = {
             transferDate: transferDate ? new Date(transferDate) : oldItem.transferDate,
             amount: Number(amount),
-            channel: channel || oldItem.channel || 'โอนเงินเข้าบัญชี',
-            bankAccount: bankAccount !== undefined ? bankAccount : oldItem.bankAccount,
+            channel: resolvedChannel,
+            bankAccount: resolvedBankAccount,
+            cashReceiver: cleanCashReceiver,
             refNumber: refNumber !== undefined ? refNumber : oldItem.refNumber,
             remark: remark !== undefined ? remark : oldItem.remark,
             evidenceUrls: urls,
@@ -8523,7 +8641,7 @@ app.put('/api/finance/hq-settlement/:id', async (req, res) => {
 
         await logAction(
             'Update HQ Settlement',
-            `แก้ไขรายการรับเงินโอนจาก สนง.ใหญ่: ยอดเงินเดิม ${Number(oldItem.amount).toLocaleString('th-TH')} บาท -> ยอดใหม่ ${Number(amount).toLocaleString('th-TH')} บาท`,
+            `แก้ไขรายการรับชำระหนี้ (${resolvedChannel}): ยอดเงินเดิม ${Number(oldItem.amount).toLocaleString('th-TH')} บาท -> ยอดใหม่ ${Number(amount).toLocaleString('th-TH')} บาท`,
             staffName || 'System'
         );
 
@@ -8534,7 +8652,7 @@ app.put('/api/finance/hq-settlement/:id', async (req, res) => {
     }
 });
 
-// 4. ลบรายการรับเงินโอน
+// 4. ลบรายการรับเงินโอน/เงินสด
 app.delete('/api/finance/hq-settlement/:id', async (req, res) => {
     try {
         const { id } = req.params;
@@ -8542,7 +8660,7 @@ app.delete('/api/finance/hq-settlement/:id', async (req, res) => {
         const item = await HqSettlement.findByIdAndDelete(id);
         if (!item) return res.status(404).json({ success: false, message: 'ไม่พบรายการดังกล่าว' });
 
-        // หากเป็นรายการคืนเงินยืม ให้ Rollback คืนยอดในสัญญาเงินยืม
+        // หากเป็นรายการคืนเงินยืม ให้ Rollback คืนยอดในสัญญาเงินยืม (ลบเฉพาะงวดที่ตรงกัน)
         if (item.sourceType === 'loan_repay' && item.loanId) {
             const loan = await Loan.findById(item.loanId);
             if (loan) {
@@ -8557,13 +8675,24 @@ app.delete('/api/finance/hq-settlement/:id', async (req, res) => {
                     loan.status = 'repaid';
                 }
                 if (Array.isArray(loan.repayments)) {
-                    loan.repayments = loan.repayments.filter(r => r.repaymentNo !== item.repaymentNo && String(r.amount) !== String(item.amount));
+                    if (item.repaymentNo !== undefined && item.repaymentNo !== null) {
+                        loan.repayments = loan.repayments.filter(r => Number(r.repaymentNo) !== Number(item.repaymentNo));
+                    } else {
+                        let removedOne = false;
+                        loan.repayments = loan.repayments.filter(r => {
+                            if (!removedOne && Number(r.amount) === Number(item.amount)) {
+                                removedOne = true;
+                                return false;
+                            }
+                            return true;
+                        });
+                    }
                 }
                 await loan.save();
             }
         }
 
-        await logAction('Delete HQ Settlement', `ลบรายการรับเงินโอน/คืนเงินยืม จำนวน ${Number(item.amount).toLocaleString('th-TH')} บาท`, staffName || 'System');
+        await logAction('Delete HQ Settlement', `ลบรายการรับชำระหนี้/คืนเงินยืม (${item.channel || '-'}) จำนวน ${Number(item.amount).toLocaleString('th-TH')} บาท`, staffName || 'System');
 
         res.json({ success: true, message: 'ลบรายการสำเร็จ' });
     } catch (err) {
@@ -8572,10 +8701,10 @@ app.delete('/api/finance/hq-settlement/:id', async (req, res) => {
     }
 });
 
-// 5. ส่งออกประวัติรับเงินโอนเป็น Excel
+// 5. ส่งออกประวัติรับชำระหนี้เป็น Excel
 app.get('/api/finance/hq-settlement/export/excel', async (req, res) => {
     try {
-        const { startDate, endDate, search } = req.query;
+        const { startDate, endDate, search, channel } = req.query;
         const match = {};
         if (startDate) {
             match.transferDate = { ...(match.transferDate || {}), $gte: new Date(String(startDate)) };
@@ -8583,14 +8712,19 @@ app.get('/api/finance/hq-settlement/export/excel', async (req, res) => {
         if (endDate) {
             match.transferDate = { ...(match.transferDate || {}), $lte: new Date(String(endDate) + 'T23:59:59.999Z') };
         }
+        if (channel && channel !== 'all') {
+            match.channel = String(channel);
+        }
         if (search) {
             const regex = new RegExp(String(search).trim(), 'i');
             match.$or = [
                 { remark: regex },
                 { channel: regex },
                 { bankAccount: regex },
+                { cashReceiver: regex },
                 { refNumber: regex },
-                { recordedBy: regex }
+                { recordedBy: regex },
+                { borrowerName: regex }
             ];
         }
 
@@ -8599,9 +8733,12 @@ app.get('/api/finance/hq-settlement/export/excel', async (req, res) => {
         const totalIncome = Number(profitData?.kpis?.totalIncome || 0);
         const { totalUnpaid: unpaidFinance, totalCashFinance: cashFinanceReceived, totalChange } = await getFinanceDeductions(startDate, endDate);
         // ใน รับชำระหนี้: กำไรสุทธิสะสมทั้งหมด ร่วมกับรายจ่าย ไม่หักรายจ่ายออก, ลบยอดรอไฟแนนซ์, ลบยอดไฟแนนซ์ที่รับเป็นเงินสดแล้ว, และลบเงินทอนออก
+        const totalNetProfit = Math.max(0, totalIncome - unpaidFinance - cashFinanceReceived - totalChange);
         const totalReceived = settlements.reduce((sum, s) => sum + Number(s.amount || 0), 0);
         const hqReceived = settlements.filter(s => s.sourceType !== 'loan_repay').reduce((sum, s) => sum + Number(s.amount || 0), 0);
         const loanRepaidReceived = settlements.filter(s => s.sourceType === 'loan_repay').reduce((sum, s) => sum + Number(s.amount || 0), 0);
+        const receivedCash = settlements.filter(s => s.channel === 'เงินสด').reduce((sum, s) => sum + Number(s.amount || 0), 0);
+        const receivedTransfer = settlements.filter(s => s.channel !== 'เงินสด').reduce((sum, s) => sum + Number(s.amount || 0), 0);
 
         // รวมยอดหนี้คงค้างรอคืนจากเมนูบันทึกให้ยืม (Loan)
         const matchLoan = {};
@@ -8629,15 +8766,15 @@ app.get('/api/finance/hq-settlement/export/excel', async (req, res) => {
         workbook.creator = 'EasyCare';
         workbook.created = new Date();
 
-        // Sheet 1: รายการโอนเงินจาก สนง.ใหญ่ / รับชำระคืนเงินยืม
+        // Sheet 1: รายการรับชำระหนี้จาก สนง.ใหญ่ / รับชำระคืนเงินยืม
         const ws = workbook.addWorksheet('รับชำระหนี้');
         ws.columns = [
             { header: 'ลำดับ', key: 'no', width: 8 },
-            { header: 'ประเภทรายการ', key: 'typeLabel', width: 22 },
+            { header: 'ประเภทรายการ', key: 'typeLabel', width: 24 },
             { header: 'วันที่โอน/รับชำระ', key: 'transferDate', width: 16 },
             { header: 'ยอดเงิน (บาท)', key: 'amount', width: 20 },
             { header: 'ช่องทาง', key: 'channel', width: 20 },
-            { header: 'บัญชี / ธนาคารที่รับเงิน', key: 'bankAccount', width: 25 },
+            { header: 'บัญชีธนาคาร / ผู้รับเงินสด', key: 'bankAccount', width: 28 },
             { header: 'เลขที่อ้างอิง/สัญญา', key: 'refNumber', width: 18 },
             { header: 'หมายเหตุ', key: 'remark', width: 40 },
             { header: 'ผู้บันทึก', key: 'recordedBy', width: 18 },
@@ -8648,14 +8785,20 @@ app.get('/api/finance/hq-settlement/export/excel', async (req, res) => {
 
         settlements.forEach((s, idx) => {
             const isLoanRepay = s.sourceType === 'loan_repay';
-            const typeLabel = isLoanRepay ? 'รับชำระคืนเงินยืม' : 'รับเงินโอนจาก สนง.ใหญ่';
+            const isCash = s.channel === 'เงินสด';
+            const typeLabel = isLoanRepay
+                ? (isCash ? 'รับชำระคืนเงินยืม (เงินสด)' : 'รับชำระคืนเงินยืม')
+                : (isCash ? 'รับเงินสดจาก สนง.ใหญ่' : 'รับเงินโอนจาก สนง.ใหญ่');
+            const accountDisplay = isCash
+                ? (s.cashReceiver || (s.bankAccount && s.bankAccount !== '-' ? s.bankAccount : 'รับเงินสด'))
+                : (s.bankAccount || '-');
             ws.addRow({
                 no: idx + 1,
                 typeLabel,
                 transferDate: s.transferDate ? new Date(s.transferDate) : null,
                 amount: Number(s.amount || 0),
                 channel: s.channel || '-',
-                bankAccount: s.bankAccount || '-',
+                bankAccount: accountDisplay,
                 refNumber: s.refNumber || '-',
                 remark: s.remark || '-',
                 recordedBy: s.recordedBy || '-',
@@ -8682,17 +8825,19 @@ app.get('/api/finance/hq-settlement/export/excel', async (req, res) => {
         }
         wsSummary.addRow({ label: 'หัก: ยอดเงินทอนลูกค้า', value: totalChange });
         wsSummary.addRow({ label: 'กำไรสุทธิสะสมทั้งหมด (ฐานรับชำระหนี้สุทธิ)', value: totalNetProfit });
-        wsSummary.addRow({ label: 'ยอดเงินที่ Silmin (บริษัทแม่) โอนมาแล้ว', value: hqReceived });
+        wsSummary.addRow({ label: 'ยอดเงินที่ Silmin (บริษัทแม่) ชำระมาแล้ว', value: hqReceived });
         if (loanRepaidReceived > 0) {
             wsSummary.addRow({ label: 'ยอดเงินที่ได้รับชำระคืนจากเงินยืม (Easy.Care)', value: loanRepaidReceived });
         }
+        wsSummary.addRow({ label: '  - แยกเป็นรูปแบบเงินสด (Cash)', value: receivedCash });
+        wsSummary.addRow({ label: '  - แยกเป็นรูปแบบโอนเงิน / เช็ค / อื่นๆ', value: receivedTransfer });
         wsSummary.addRow({ label: 'รวมยอดเงินที่ได้รับชำระแล้วทั้งหมด', value: totalReceived });
         wsSummary.addRow({ label: 'ยอดหนี้คงค้างที่รอรับจาก Silmin (บริษัทแม่)', value: rawHqRemainingBalance });
         if (loanRemainingAmount > 0) {
             wsSummary.addRow({ label: 'บวก: ยอดหนี้คงค้างรอคืนจากเงินยืม (Easy.Care)', value: loanRemainingAmount });
         }
         wsSummary.addRow({ label: 'ยอดหนี้คงค้างสุทธิรวม', value: remainingBalance });
-        wsSummary.addRow({ label: 'จำนวนครั้งที่โอน (รายการ)', value: settlements.length });
+        wsSummary.addRow({ label: 'จำนวนรายการที่รับชำระทั้งหมด (รายการ)', value: settlements.length });
         wsSummary.getColumn('value').numFmt = '#,##0.00';
 
         const safeStart = startDate ? String(startDate) : '';
@@ -8718,8 +8863,13 @@ async function generateLoanNumber() {
     const y = now.getFullYear();
     const m = String(now.getMonth() + 1).padStart(2, '0');
     const prefix = `LN-${y}${m}-`;
-    const count = await Loan.countDocuments({ loanNumber: new RegExp(`^${prefix}`) });
-    return `${prefix}${String(count + 1).padStart(4, '0')}`;
+    const latest = await Loan.findOne({ loanNumber: new RegExp(`^${prefix}`) }).sort({ loanNumber: -1 }).lean();
+    let nextNum = 1;
+    if (latest && latest.loanNumber) {
+        const suffix = parseInt(String(latest.loanNumber).replace(prefix, ''), 10);
+        if (Number.isFinite(suffix) && suffix >= 1) nextNum = suffix + 1;
+    }
+    return `${prefix}${String(nextNum).padStart(4, '0')}`;
 }
 
 // 1. สรุปภาพรวมยอดเงินยืม
@@ -8740,6 +8890,16 @@ app.get('/api/finance/loans/summary', async (req, res) => {
                 $group: {
                     _id: null,
                     totalLoanAmount: { $sum: '$loanAmount' },
+                    loanDisbursedCash: {
+                        $sum: {
+                            $cond: [{ $eq: [{ $ifNull: ['$channel', { $ifNull: ['$fundSource', 'เงินสด'] }] }, 'เงินสด'] }, '$loanAmount', 0]
+                        }
+                    },
+                    loanDisbursedTransfer: {
+                        $sum: {
+                            $cond: [{ $ne: [{ $ifNull: ['$channel', { $ifNull: ['$fundSource', 'เงินสด'] }] }, 'เงินสด'] }, '$loanAmount', 0]
+                        }
+                    },
                     totalRepaidAmount: { $sum: '$repaidAmount' },
                     totalRemainingAmount: { $sum: '$remainingAmount' },
                     totalCount: { $sum: 1 },
@@ -8755,6 +8915,8 @@ app.get('/api/finance/loans/summary', async (req, res) => {
 
         const summary = agg[0] || {
             totalLoanAmount: 0,
+            loanDisbursedCash: 0,
+            loanDisbursedTransfer: 0,
             totalRepaidAmount: 0,
             totalRemainingAmount: 0,
             totalCount: 0,
@@ -8770,8 +8932,42 @@ app.get('/api/finance/loans/summary', async (req, res) => {
             dueDate: { $lt: now }
         });
 
-        // คำนวณยอดเงินที่ได้รับแล้ว (โอนเข้าบัญชีสำเร็จ จาก HqSettlement ตามช่วงวันที่)
-        const matchHq = {};
+        // คำนวณสัดส่วนยอดรับคืนเงินยืมแยกตามช่องทาง (เงินสด vs โอนเงิน/อื่นๆ)
+        const repayChannelAgg = await Loan.aggregate([
+            ...(Object.keys(match).length > 0 ? [{ $match: match }] : []),
+            { $unwind: { path: '$repayments', preserveNullAndEmptyArrays: false } },
+            {
+                $addFields: {
+                    __repayIsCash: {
+                        $or: [
+                            { $eq: ['$repayments.channel', 'เงินสด'] },
+                            {
+                                $and: [
+                                    { $eq: [{ $ifNull: ['$repayments.channel', ''] }, ''] },
+                                    { $regexMatch: { input: { $ifNull: ['$repayments.fundDestination', ''] }, regex: 'เงินสด', options: 'i' } }
+                                ]
+                            }
+                        ]
+                    }
+                }
+            },
+            {
+                $group: {
+                    _id: null,
+                    repaidCashAmount: { $sum: { $cond: ['$__repayIsCash', { $ifNull: ['$repayments.amount', 0] }, 0] } },
+                    repaidCashCount: { $sum: { $cond: ['$__repayIsCash', 1, 0] } },
+                    repaidTransferAmount: { $sum: { $cond: ['$__repayIsCash', 0, { $ifNull: ['$repayments.amount', 0] }] } },
+                    repaidTransferCount: { $sum: { $cond: ['$__repayIsCash', 0, 1] } }
+                }
+            }
+        ]);
+        const repaidCashAmount = Number(repayChannelAgg?.[0]?.repaidCashAmount || 0);
+        const repaidCashCount = Number(repayChannelAgg?.[0]?.repaidCashCount || 0);
+        const repaidTransferAmount = Number(repayChannelAgg?.[0]?.repaidTransferAmount || 0);
+        const repaidTransferCount = Number(repayChannelAgg?.[0]?.repaidTransferCount || 0);
+
+        // คำนวณยอดเงินที่ได้รับแล้วจาก สนง.ใหญ่ Silmin (ไม่รวมรายการคืนเงินยืม loan_repay เพื่อไม่ให้นับซ้ำ)
+        const matchHq = { sourceType: { $ne: 'loan_repay' } };
         if (startDate) {
             matchHq.transferDate = { ...(matchHq.transferDate || {}), $gte: new Date(String(startDate)) };
         }
@@ -8780,16 +8976,24 @@ app.get('/api/finance/loans/summary', async (req, res) => {
         }
 
         const hqAgg = await HqSettlement.aggregate([
-            ...(Object.keys(matchHq).length > 0 ? [{ $match: matchHq }] : []),
+            { $match: matchHq },
             {
                 $group: {
                     _id: null,
                     totalReceived: { $sum: '$amount' },
+                    hqCashReceived: { $sum: { $cond: [{ $eq: ['$channel', 'เงินสด'] }, '$amount', 0] } },
+                    hqCashCount: { $sum: { $cond: [{ $eq: ['$channel', 'เงินสด'] }, 1, 0] } },
+                    hqTransferReceived: { $sum: { $cond: [{ $ne: ['$channel', 'เงินสด'] }, '$amount', 0] } },
+                    hqTransferCount: { $sum: { $cond: [{ $ne: ['$channel', 'เงินสด'] }, 1, 0] } },
                     count: { $sum: 1 }
                 }
             }
         ]);
         const totalHqReceived = Number(hqAgg?.[0]?.totalReceived || 0);
+        const hqCashReceived = Number(hqAgg?.[0]?.hqCashReceived || 0);
+        const hqCashCount = Number(hqAgg?.[0]?.hqCashCount || 0);
+        const hqTransferReceived = Number(hqAgg?.[0]?.hqTransferReceived || 0);
+        const hqTransferCount = Number(hqAgg?.[0]?.hqTransferCount || 0);
         const totalHqCount = Number(hqAgg?.[0]?.count || 0);
 
         // รวมยอดเงินสดที่รับจากไฟแนนซ์ (financeReceived = true และ receivedAsCash = true ตามช่วงวันที่)
@@ -8812,7 +9016,7 @@ app.get('/api/finance/loans/summary', async (req, res) => {
                 $group: {
                     _id: null,
                     totalCashFinance: { $sum: { $ifNull: ["$financedAmount", 0] } },
-                    count: { $sum: 1 }
+                    count: { $sum: { $cond: [{ $gt: [{ $ifNull: ["$financedAmount", 0] }, 0] }, 1, 0] } }
                 }
             }
         ]);
@@ -8834,9 +9038,11 @@ app.get('/api/finance/loans/summary', async (req, res) => {
             } else if (tx.financeDisplay) {
                 amount = parseFloat(String(tx.financeDisplay).replace(/[^0-9.]/g, '')) || 0;
             }
-            totalCashFinance += amount;
+            if (amount > 0) {
+                totalCashFinance += amount;
+                totalCashFinanceCount += 1;
+            }
         });
-        totalCashFinanceCount += oldCashFinanceRecords.length;
 
         // คำนวณรายจ่ายเคลมรวมและแจกแจงที่มา (เคลม + เงินชดเชย + บันทึกเอง) ตามช่วงวันที่กรอง
         const claimExpenseBreakdown = await calculateTotalClaimExpense({ startDate, endDate });
@@ -8878,9 +9084,19 @@ app.get('/api/finance/loans/summary', async (req, res) => {
             { $sort: { amount: -1 } }
         ]);
 
-        const totalReceived = totalCashInflow - totalClaimExpense - totalAdminExpense;
+        const totalReceived = Number((totalCashInflow - totalClaimExpense - totalAdminExpense).toFixed(2));
         // ยอดเงินคงเหลือพร้อมให้ยืม = ยอดที่ได้รับแล้ว ลบด้วย ยอดหนี้คงค้างรอคืน (ติดลบได้หากให้ยืมเกินยอดเงินสดที่มี)
-        const availableFunds = totalReceived - (summary.totalRemainingAmount || 0);
+        const availableFunds = Number((totalReceived - (summary.totalRemainingAmount || 0)).toFixed(2));
+
+        // แยกยอดคงเหลือหลังหักเงินยืมออกเป็นฝั่ง "เงินสด" และฝั่ง "เงินโอน"
+        // - totalCashFinance (receivedAsCash = true คือ "รับเข้า Easy.Care โดยตรง" จากบริษัทไฟแนนซ์) เป็นยอดเงินโอนเข้าบัญชี Easy.Care
+        // - หักรายจ่ายเคลม + รายจ่ายบริหาร ออกจากฝั่งเงินโอน (บัญชีบริษัท)
+        const loanDisbursedCash = Number(summary.loanDisbursedCash || 0);
+        const loanDisbursedTransfer = Number(summary.loanDisbursedTransfer || 0);
+        const totalCashPoolReceived = Number(hqCashReceived.toFixed(2));
+        const totalTransferPoolReceived = Number((hqTransferReceived + totalCashFinance - totalClaimExpense - totalAdminExpense).toFixed(2));
+        const availableCashFunds = Number((totalCashPoolReceived - loanDisbursedCash + repaidCashAmount).toFixed(2));
+        const availableTransferFunds = Number((totalTransferPoolReceived - loanDisbursedTransfer + repaidTransferAmount).toFixed(2));
 
         res.json({
             success: true,
@@ -8889,7 +9105,15 @@ app.get('/api/finance/loans/summary', async (req, res) => {
                 startDate: startDate || null,
                 endDate: endDate || null,
                 overdueCount,
+                repaidCashAmount,
+                repaidCashCount,
+                repaidTransferAmount,
+                repaidTransferCount,
                 totalHqReceived,
+                hqCashReceived,
+                hqCashCount,
+                hqTransferReceived,
+                hqTransferCount,
                 totalHqCount,
                 totalCashFinance,
                 totalCashFinanceCount,
@@ -8899,7 +9123,11 @@ app.get('/api/finance/loans/summary', async (req, res) => {
                 totalAdminExpense,
                 totalAdminExpenseCount,
                 adminCategoryBreakdown,
+                totalCashPoolReceived,
+                totalTransferPoolReceived,
                 totalReceived,
+                availableCashFunds,
+                availableTransferFunds,
                 availableFunds,
                 availableCash: totalReceived
             }
@@ -8910,37 +9138,80 @@ app.get('/api/finance/loans/summary', async (req, res) => {
     }
 });
 
+// Helper: สร้างเงื่อนไขกรองช่องทางเงินสด / โอนเงิน สำหรับรายการเงินยืม
+function buildLoanChannelMatch(channel) {
+    if (!channel || channel === 'all') return null;
+    if (channel === 'เงินสด') {
+        return {
+            $or: [
+                { channel: 'เงินสด' },
+                { 'repayments.channel': 'เงินสด' },
+                { repayments: { $elemMatch: { channel: { $exists: false }, fundDestination: /เงินสด/i } } },
+                { channel: { $exists: false }, fundSource: 'เงินสด', 'repayments.0': { $exists: false } }
+            ]
+        };
+    }
+    if (channel === 'โอนเงินเข้าบัญชี') {
+        return {
+            $or: [
+                { channel: 'โอนเงินเข้าบัญชี' },
+                { 'repayments.channel': 'โอนเงินเข้าบัญชี' },
+                { repayments: { $elemMatch: { channel: { $exists: false }, fundDestination: { $not: /เงินสด/i } } } }
+            ]
+        };
+    }
+    return {
+        $or: [
+            { channel: String(channel) },
+            { 'repayments.channel': String(channel) }
+        ]
+    };
+}
+
 // 2. ดึงรายการเงินยืมทั้งหมด (รองรับตัวกรอง)
 app.get('/api/finance/loans', async (req, res) => {
     try {
-        const { search, status, startDate, endDate } = req.query;
-        const match = {};
+        const { search, status, startDate, endDate, channel } = req.query;
+        const andConditions = [];
 
-        if (startDate) {
-            match.loanDate = { ...(match.loanDate || {}), $gte: new Date(String(startDate)) };
-        }
-        if (endDate) {
-            match.loanDate = { ...(match.loanDate || {}), $lte: new Date(String(endDate) + 'T23:59:59.999Z') };
+        if (startDate || endDate) {
+            const loanDateCond = {};
+            if (startDate) loanDateCond.$gte = new Date(String(startDate));
+            if (endDate) loanDateCond.$lte = new Date(String(endDate) + 'T23:59:59.999Z');
+            andConditions.push({ loanDate: loanDateCond });
         }
         if (status && status !== 'all') {
             if (status === 'active') {
-                match.status = { $in: ['active', 'partial'] };
+                andConditions.push({ status: { $in: ['active', 'partial'] } });
+            } else if (status === 'overdue') {
+                andConditions.push({
+                    status: { $in: ['active', 'partial', 'overdue'] },
+                    dueDate: { $lt: new Date() }
+                });
             } else {
-                match.status = status;
+                andConditions.push({ status: String(status) });
             }
         }
 
+        const chMatch = buildLoanChannelMatch(channel);
+        if (chMatch) andConditions.push(chMatch);
+
         if (search) {
             const regex = new RegExp(String(search).trim(), 'i');
-            match.$or = [
-                { loanNumber: regex },
-                { borrowerName: regex },
-                { borrowerPhone: regex },
-                { reason: regex },
-                { recordedBy: regex }
-            ];
+            andConditions.push({
+                $or: [
+                    { loanNumber: regex },
+                    { borrowerName: regex },
+                    { borrowerPhone: regex },
+                    { reason: regex },
+                    { recordedBy: regex },
+                    { bankAccount: regex },
+                    { cashReceiver: regex }
+                ]
+            });
         }
 
+        const match = andConditions.length > 0 ? { $and: andConditions } : {};
         const loans = await Loan.find(match).sort({ loanDate: -1, createdAt: -1 }).lean();
 
         // คำนวณสถานะ overdue ให้แบบ dynamic
@@ -9005,6 +9276,7 @@ app.post('/api/finance/loans', async (req, res) => {
         const {
             borrowerName, borrowerPhone, loanDate, dueDate,
             loanAmount, reason, evidenceUrls, evidenceUrl,
+            channel, bankAccount, cashReceiver,
             staffName, notes
         } = req.body;
 
@@ -9018,6 +9290,10 @@ app.post('/api/finance/loans', async (req, res) => {
 
         const loanNumber = await generateLoanNumber();
         const urls = Array.isArray(evidenceUrls) ? evidenceUrls : (evidenceUrl ? [evidenceUrl] : []);
+        const resolvedChannel = channel || 'เงินสด';
+        const isCash = resolvedChannel === 'เงินสด';
+        const cleanCashReceiver = isCash ? String(cashReceiver || '').trim() : '';
+        const cleanBankAccount = isCash ? '' : String(bankAccount || '').trim();
 
         const newLoan = await Loan.create({
             loanNumber,
@@ -9029,7 +9305,10 @@ app.post('/api/finance/loans', async (req, res) => {
             loanAmount: amount,
             repaidAmount: 0,
             remainingAmount: amount,
-            fundSource: 'เงินสด',
+            channel: resolvedChannel,
+            bankAccount: cleanBankAccount,
+            cashReceiver: cleanCashReceiver,
+            fundSource: resolvedChannel,
             branch: '-',
             reason: reason ? reason.trim() : 'ยืมเงินทดรองจ่าย',
             evidenceUrls: urls,
@@ -9041,7 +9320,7 @@ app.post('/api/finance/loans', async (req, res) => {
             notes: notes || ''
         });
 
-        await logAction('Create Loan', `บันทึกให้ยืมเงินสัญญา: ${newLoan.loanNumber} ให้แก่ ${newLoan.borrowerName} จำนวน ${amount.toLocaleString('th-TH')} บาท`, staffName || 'System');
+        await logAction('Create Loan', `บันทึกให้ยืมเงิน (${resolvedChannel}) สัญญา: ${newLoan.loanNumber} ให้แก่ ${newLoan.borrowerName} จำนวน ${amount.toLocaleString('th-TH')} บาท`, staffName || 'System');
 
         res.status(201).json({ success: true, data: newLoan });
     } catch (err) {
@@ -9054,7 +9333,7 @@ app.post('/api/finance/loans', async (req, res) => {
 app.post('/api/finance/loans/:id/repay', async (req, res) => {
     try {
         const { id } = req.params;
-        const { amount, repaymentDate, fundDestination, evidenceUrls, evidenceUrl, remark, staffName, channel, bankAccount } = req.body;
+        const { amount, repaymentDate, fundDestination, evidenceUrls, evidenceUrl, remark, staffName, channel, bankAccount, cashReceiver } = req.body;
 
         const repayAmt = Number(amount);
         if (!repayAmt || repayAmt <= 0) {
@@ -9093,13 +9372,21 @@ app.post('/api/finance/loans/:id/repay', async (req, res) => {
             ? remark.trim()
             : `รับชำระคืนเงินยืม สัญญา: ${loan.loanNumber} (${loan.borrowerName}) งวดที่ ${repaymentNo}`;
 
-        const assignedBankAccount = bankAccount || (fundDestination && fundDestination !== '-' ? fundDestination : 'บัญชีบริษัท EasyCare');
         const assignedChannel = channel || 'โอนเงินเข้าบัญชี';
+        const isCash = assignedChannel === 'เงินสด';
+        const cleanCashReceiver = isCash
+            ? (String(cashReceiver || '').trim() || (bankAccount && bankAccount !== '-' && bankAccount !== 'บัญชีบริษัท EasyCare' ? String(bankAccount).trim() : (staffName || 'รับเงินสด')))
+            : '';
+        const assignedBankAccount = isCash
+            ? (cleanCashReceiver || 'รับเงินสด')
+            : (bankAccount || (fundDestination && fundDestination !== '-' ? fundDestination : 'บัญชีบริษัท EasyCare'));
 
         loan.repayments.push({
             repaymentNo,
             repaymentDate: repDate,
             amount: repayAmt,
+            channel: assignedChannel,
+            cashReceiver: cleanCashReceiver,
             fundDestination: assignedBankAccount,
             evidenceUrls: urls,
             evidenceUrl: urls[0] || null,
@@ -9115,6 +9402,7 @@ app.post('/api/finance/loans/:id/repay', async (req, res) => {
             amount: repayAmt,
             channel: assignedChannel,
             bankAccount: assignedBankAccount,
+            cashReceiver: cleanCashReceiver,
             refNumber: `${loan.loanNumber}#${repaymentNo}`,
             remark: displayRemark,
             evidenceUrls: urls,
@@ -9126,7 +9414,7 @@ app.post('/api/finance/loans/:id/repay', async (req, res) => {
             repaymentNo: repaymentNo
         });
 
-        await logAction('Repay Loan', `บันทึกรับคืนเงินยืมสัญญา: ${loan.loanNumber} งวดที่ ${repaymentNo} จำนวน ${repayAmt.toLocaleString('th-TH')} บาท (ลงบันทึกรับชำระหนี้ ID: ${hqRecord._id})`, staffName || 'System');
+        await logAction('Repay Loan', `บันทึกรับคืนเงินยืม (${assignedChannel}) สัญญา: ${loan.loanNumber} งวดที่ ${repaymentNo} จำนวน ${repayAmt.toLocaleString('th-TH')} บาท (ลงบันทึกรับชำระหนี้ ID: ${hqRecord._id})`, staffName || 'System');
 
         res.json({ success: true, data: loan, hqSettlement: hqRecord });
     } catch (err) {
@@ -9146,6 +9434,9 @@ app.put('/api/finance/loans/:id', async (req, res) => {
             loanDate,
             dueDate,
             reason,
+            channel,
+            bankAccount,
+            cashReceiver,
             evidenceUrls,
             evidenceUrl,
             notes,
@@ -9205,6 +9496,22 @@ app.put('/api/finance/loans/:id', async (req, res) => {
             loan.reason = reason.trim();
         }
 
+        if (channel !== undefined) {
+            const resolvedCh = channel || 'เงินสด';
+            loan.channel = resolvedCh;
+            loan.fundSource = resolvedCh;
+            if (resolvedCh === 'เงินสด') {
+                loan.cashReceiver = String(cashReceiver || '').trim();
+                loan.bankAccount = '';
+            } else {
+                loan.bankAccount = String(bankAccount || '').trim();
+                loan.cashReceiver = '';
+            }
+        } else {
+            if (bankAccount !== undefined) loan.bankAccount = String(bankAccount || '').trim();
+            if (cashReceiver !== undefined) loan.cashReceiver = String(cashReceiver || '').trim();
+        }
+
         if (evidenceUrls !== undefined || evidenceUrl !== undefined) {
             const urls = Array.isArray(evidenceUrls) ? evidenceUrls : (evidenceUrl ? [evidenceUrl] : []);
             loan.evidenceUrls = urls;
@@ -9252,26 +9559,44 @@ app.delete('/api/finance/loans/:id', async (req, res) => {
 // 8. Export Excel รายการเงินยืม
 app.get('/api/finance/loans/export/excel', async (req, res) => {
     try {
-        const { search, status, startDate, endDate } = req.query;
-        const match = {};
+        const { search, status, startDate, endDate, channel } = req.query;
+        const andConditions = [];
 
-        if (startDate) match.loanDate = { ...(match.loanDate || {}), $gte: new Date(String(startDate)) };
-        if (endDate) match.loanDate = { ...(match.loanDate || {}), $lte: new Date(String(endDate) + 'T23:59:59.999Z') };
-        if (status && status !== 'all') {
-            if (status === 'active') match.status = { $in: ['active', 'partial'] };
-            else match.status = status;
+        if (startDate || endDate) {
+            const loanDateCond = {};
+            if (startDate) loanDateCond.$gte = new Date(String(startDate));
+            if (endDate) loanDateCond.$lte = new Date(String(endDate) + 'T23:59:59.999Z');
+            andConditions.push({ loanDate: loanDateCond });
         }
+        if (status && status !== 'all') {
+            if (status === 'active') andConditions.push({ status: { $in: ['active', 'partial'] } });
+            else if (status === 'overdue') {
+                andConditions.push({
+                    status: { $in: ['active', 'partial', 'overdue'] },
+                    dueDate: { $lt: new Date() }
+                });
+            }
+            else andConditions.push({ status: String(status) });
+        }
+
+        const chMatch = buildLoanChannelMatch(channel);
+        if (chMatch) andConditions.push(chMatch);
 
         if (search) {
             const regex = new RegExp(String(search).trim(), 'i');
-            match.$or = [
-                { loanNumber: regex },
-                { borrowerName: regex },
-                { borrowerPhone: regex },
-                { reason: regex }
-            ];
+            andConditions.push({
+                $or: [
+                    { loanNumber: regex },
+                    { borrowerName: regex },
+                    { borrowerPhone: regex },
+                    { reason: regex },
+                    { bankAccount: regex },
+                    { cashReceiver: regex }
+                ]
+            });
         }
 
+        const match = andConditions.length > 0 ? { $and: andConditions } : {};
         const loans = await Loan.find(match).sort({ loanDate: -1 }).lean();
 
         const workbook = new ExcelJS.Workbook();
@@ -9285,6 +9610,7 @@ app.get('/api/finance/loans/export/excel', async (req, res) => {
             { header: 'เลขที่สัญญา', key: 'loanNumber', width: 18 },
             { header: 'ผู้ขอยืม', key: 'borrowerName', width: 22 },
             { header: 'เบอร์ติดต่อ', key: 'borrowerPhone', width: 15 },
+            { header: 'ช่องทางจ่ายเงิน', key: 'channel', width: 18 },
             { header: 'ยอดเงินที่ยืม (บาท)', key: 'loanAmount', width: 20 },
             { header: 'ยอดคืนแล้ว (บาท)', key: 'repaidAmount', width: 20 },
             { header: 'ยอดคงค้าง (บาท)', key: 'remainingAmount', width: 20 },
@@ -9314,6 +9640,7 @@ app.get('/api/finance/loans/export/excel', async (req, res) => {
                 loanNumber: l.loanNumber || '-',
                 borrowerName: l.borrowerName || '-',
                 borrowerPhone: l.borrowerPhone || '-',
+                channel: l.channel || l.fundSource || 'เงินสด',
                 loanAmount: Number(l.loanAmount || 0),
                 repaidAmount: Number(l.repaidAmount || 0),
                 remainingAmount: Number(l.remainingAmount || 0),
@@ -9335,6 +9662,7 @@ app.get('/api/finance/loans/export/excel', async (req, res) => {
             loanNumber: '',
             borrowerName: 'รวมทั้งหมด',
             borrowerPhone: '',
+            channel: '',
             loanAmount: totalLoan,
             repaidAmount: totalRepaid,
             remainingAmount: totalRem,
