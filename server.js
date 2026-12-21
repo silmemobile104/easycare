@@ -9944,7 +9944,7 @@ app.post('/api/claims/:id/updates', claimUpload.fields([
         const claim = await Claim.findById(req.params.id);
         if (!claim) return res.status(404).json({ success: false, message: 'ไม่พบข้อมูลการเคลม' });
         if (claim.status === 'รอการตัดสินใจจากลูกค้า') {
-            return res.status(400).json({ success: false, message: 'ไม่สามารถปิดงานเคลมได้เนื่องจากยังอยู่ในสถานะ รอการตัดสินใจจากลูกค้า กรุณาบันทึกการตัดสินใจของลูกค้าก่อน' });
+            return res.status(400).json({ success: false, message: 'ไม่สามารถอัปเดตขั้นตอนการซ่อมได้เนื่องจากยังอยู่ในสถานะ รอการตัดสินใจจากลูกค้า กรุณาบันทึกการตัดสินใจของลูกค้าก่อน' });
         }
 
         const images = (req.files && req.files.images) ? req.files.images.map(f => f.path) : [];
@@ -10089,9 +10089,6 @@ app.put('/api/claims/:id/updates/:updateId', claimUpload.fields([
     try {
         const claim = await Claim.findById(req.params.id);
         if (!claim) return res.status(404).json({ success: false, message: 'ไม่พบข้อมูลการเคลม' });
-        if (claim.status === 'รอการตัดสินใจจากลูกค้า') {
-            return res.status(400).json({ success: false, message: 'ไม่สามารถปิดงานเคลมได้เนื่องจากยังอยู่ในสถานะ รอการตัดสินใจจากลูกค้า กรุณาบันทึกการตัดสินใจของลูกค้าก่อน' });
-        }
 
         // Find the update subdocument
         let update = claim.updates ? claim.updates.id(req.params.updateId) : null;
@@ -10249,9 +10246,6 @@ app.post('/api/claims/:id/decision', async (req, res) => {
     try {
         const claim = await Claim.findById(req.params.id);
         if (!claim) return res.status(404).json({ success: false, message: 'ไม่พบข้อมูลการเคลม' });
-        if (claim.status === 'รอการตัดสินใจจากลูกค้า') {
-            return res.status(400).json({ success: false, message: 'ไม่สามารถปิดงานเคลมได้เนื่องจากยังอยู่ในสถานะ รอการตัดสินใจจากลูกค้า กรุณาบันทึกการตัดสินใจของลูกค้าก่อน' });
-        }
 
         const warranty = claim.warrantyId ? await Warranty.findById(claim.warrantyId) : null;
         if (!warranty) return res.status(400).json({ success: false, message: 'ไม่พบข้อมูลสัญญาประกัน' });
@@ -10312,7 +10306,8 @@ app.post('/api/claims/:id/decision', async (req, res) => {
                 date: new Date(),
                 cost: excessCost,
                 images: [],
-                evidenceImages: evidenceUrl ? [evidenceUrl] : []
+                evidenceImages: evidenceUrl ? [evidenceUrl] : [],
+                recordedBy: staffName
             });
 
             await claim.save();
@@ -10320,6 +10315,16 @@ app.post('/api/claims/:id/decision', async (req, res) => {
             const warrantyNewUsed = Number(warranty.usedCoverage || 0) + refundAmount;
             await Warranty.findByIdAndUpdate(warranty._id, { usedCoverage: warrantyNewUsed });
             await expireWarrantyIfNoRemaining(warranty._id);
+
+            await recordAuditLog(req, {
+                module: 'TRACKING',
+                actionType: 'SETTLEMENT',
+                action: 'ลูกค้าตกลงชำระค่าซ่อมส่วนต่าง',
+                detail: `งานเคลม ${claim.claimId} ลูกค้าชำระค่าซ่อมส่วนต่าง ${excessCost.toLocaleString()} บาท (${pMethod})`,
+                targetId: claim.claimId,
+                targetType: 'Claim',
+                metadata: { claimId: claim.claimId, decision: 'pay_excess', excessCost, paymentMethod: pMethod }
+            });
 
             if (io) io.emit('claimUpdate', { claimId: claim.claimId, id: claim._id.toString(), warrantyId: claim.warrantyId?.toString() });
             return res.json({ success: true, claim, transaction });
@@ -10351,7 +10356,8 @@ app.post('/api/claims/:id/decision', async (req, res) => {
                 date: new Date(),
                 cost: 0,
                 images: [],
-                evidenceImages: evidenceUrl ? [evidenceUrl] : []
+                evidenceImages: evidenceUrl ? [evidenceUrl] : [],
+                recordedBy: staffName
             });
             await claim.save();
 
@@ -10361,6 +10367,16 @@ app.post('/api/claims/:id/decision', async (req, res) => {
                 claimStatus: 'completed'
             });
             await expireWarrantyIfNoRemaining(warranty._id);
+
+            await recordAuditLog(req, {
+                module: 'TRACKING',
+                actionType: 'SETTLEMENT',
+                action: 'ลูกค้าสละสิทธิ์เครื่องและรับเงินชดเชย',
+                detail: `งานเคลม ${claim.claimId} ลูกค้าสละสิทธิ์เครื่องและรับเงินคืน ${refundAmount.toLocaleString()} บาท (${paymentMethod})`,
+                targetId: claim.claimId,
+                targetType: 'Claim',
+                metadata: { claimId: claim.claimId, decision: 'refund', refundAmount, paymentMethod }
+            });
 
             if (io) io.emit('claimUpdate', { claimId: claim.claimId, id: claim._id.toString(), warrantyId: claim.warrantyId?.toString() });
             return res.json({ success: true, claim, transaction });

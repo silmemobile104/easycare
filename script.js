@@ -17790,9 +17790,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 <td data-label="สาขา">${shopDisplay}</td>
                 <td data-label="พนักงานแจ้งเคลม">${staffDisplay}</td>
                 <td data-label="สถานะ">
-                    ${c && c.isOverdue
-                ? `<span class="status-badge status-overdue">⚠️ เกินกำหนดอัปเดต (${safeDays(c.daysOverdue)} วัน)</span>`
-                : `<span class="status-badge" style="background: linear-gradient(135deg, #ef4444, #dc2626); color: white; box-shadow: 0 2px 8px rgba(239, 68, 68, 0.4); font-weight: 700;">รอเคลม</span>`}
+                    ${c && c.status === 'รอการตัดสินใจจากลูกค้า'
+                        ? `<div style="display: flex; flex-direction: column; align-items: center; gap: 3px;">
+                            <span class="status-badge" style="background: linear-gradient(135deg, #f59e0b, #ea580c); color: white; box-shadow: 0 2px 8px rgba(245, 158, 11, 0.35); font-weight: 700;">🟠 รอการตัดสินใจจากลูกค้า</span>
+                            ${c.isOverdue ? `<span style="font-size: 0.7rem; color: #dc2626; font-weight: 700;">⚠️ ค้างอัปเดต ${safeDays(c.daysOverdue)} วัน</span>` : ''}
+                        </div>`
+                        : (c && c.isOverdue
+                            ? `<span class="status-badge status-overdue">⚠️ เกินกำหนดอัปเดต (${safeDays(c.daysOverdue)} วัน)</span>`
+                            : `<span class="status-badge" style="background: linear-gradient(135deg, #ef4444, #dc2626); color: white; box-shadow: 0 2px 8px rgba(239, 68, 68, 0.4); font-weight: 700;">รอเคลม</span>`)}
                 </td>
                 <td data-label="จัดการ">
                     <div style="display: flex; gap: 0.5rem; justify-content: center;">
@@ -17881,7 +17886,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         if (method === 'เงินสด') {
                             cashGroup.style.display = 'block';
                             transferGroup.style.display = 'none';
-                            cashInput.value = '';
+                            cashInput.value = isRefund ? amountToPay : '';
                             transferInput.value = 0;
                         } else if (method === 'โอนเงิน') {
                             cashGroup.style.display = 'none';
@@ -18153,6 +18158,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         }
 
                         await openStatusUpdateModal(claim._id);
+                        if (typeof fetchPendingClaims === 'function') fetchPendingClaims();
                     } catch (e) {
                         console.error('Decision pay_excess error:', e);
                         showAlert('error', e.message || 'เกิดข้อผิดพลาด');
@@ -18210,14 +18216,15 @@ document.addEventListener('DOMContentLoaded', () => {
                                 staffName: staffName,
                                 description: `คืนเงินชดเชยสละสิทธิ์เครื่อง (เคลมเลขที่ ${claim.claimId})`,
                                 amount: y,
-                                cashReceived: 0,
-                                transferAmount: y,
+                                cashReceived: result.paymentMethod === 'เงินสด' ? y : 0,
+                                transferAmount: result.paymentMethod === 'เงินสด' ? 0 : y,
                                 change: 0
                             };
                             openReceipt(receiptData);
                         }
 
                         await openStatusUpdateModal(claim._id);
+                        if (typeof fetchPendingClaims === 'function') fetchPendingClaims();
                     } catch (e) {
                         console.error('Decision refund error:', e);
                         showAlert('error', e.message || 'เกิดข้อผิดพลาด');
@@ -18394,13 +18401,20 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (el) el.innerHTML = '';
             });
 
-            // Lock or unlock Update & Complete Sections based on waiting decision status
+            // Lock or unlock Update & Complete Sections based on waiting decision or closed status
+            const isClosedClaim = String(claim && claim.status ? claim.status : '') === 'ลูกค้าสละสิทธิ์เครื่อง' || String(claim && claim.status ? claim.status : '') === 'รับเครื่องแล้ว';
+            const modeTabsBar = document.querySelector('#statusUpdateModal .status-action-mode-tabs');
             const updateFormContainer = document.getElementById('updateFormSectionContainer');
             const completeContainer = document.getElementById('completeSectionContainer');
             const completeLockedNotice = document.getElementById('completeLockedNotice');
             const completeFormBody = document.getElementById('completeFormBody');
             const completeSectionTitle = document.getElementById('completeSectionTitle');
-            if (isWaitingDecision) {
+            if (isClosedClaim) {
+                if (modeTabsBar) modeTabsBar.style.display = 'none';
+                if (updateFormContainer) updateFormContainer.style.display = 'none';
+                if (completeContainer) completeContainer.style.display = 'none';
+            } else if (isWaitingDecision) {
+                if (modeTabsBar) modeTabsBar.style.display = '';
                 if (updateFormContainer) {
                     updateFormContainer.style.opacity = '0.5';
                     updateFormContainer.style.pointerEvents = 'none';
@@ -18422,6 +18436,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     completeSectionTitle.innerHTML = '🔒 ปิดงานเคลม (คืนเครื่องให้ลูกค้า) — <span style="font-size: 0.9rem; color: #c2410c;">ล็อกชั่วคราว</span>';
                 }
             } else {
+                if (modeTabsBar) modeTabsBar.style.display = '';
                 if (updateFormContainer) {
                     updateFormContainer.style.opacity = '1';
                     updateFormContainer.style.pointerEvents = 'auto';
