@@ -806,6 +806,62 @@ const LoanSchema = new mongoose.Schema({
 }, { timestamps: true });
 const Loan = mongoose.model('Loan', LoanSchema);
 
+// ClaimInventory Schema (คลังสินค้าเคลม - เครื่องที่ลูกค้าสละสิทธิ์ไม่ซ่อมและรับเงินชดเชย)
+const ClaimInventorySchema = new mongoose.Schema({
+    inventoryCode: { type: String, unique: true, index: true },
+    sourceType: { type: String, enum: ['claim', 'manual'], default: 'claim' },
+    claimRefId: { type: mongoose.Schema.Types.ObjectId, ref: 'Claim', default: null, index: true },
+    claimId: { type: String, default: '' },
+    policyNumber: { type: String, default: '' },
+    customerName: { type: String, default: '' },
+    customerPhone: { type: String, default: '' },
+    claimShopName: { type: String, default: '' },
+    refundAmount: { type: Number, default: 0 },
+
+    deviceType: { type: String, default: '' },
+    deviceModel: { type: String, required: true, trim: true },
+    color: { type: String, default: '' },
+    capacity: { type: String, default: '' },
+    imei: { type: String, default: '' },
+    serialNumber: { type: String, default: '' },
+    symptoms: { type: String, default: '' },
+    conditionNote: { type: String, default: '' },
+    accessories: { type: String, default: '' },
+
+    storageLocation: { type: String, default: '' },
+    storageShelf: { type: String, default: '' },
+    status: {
+        type: String,
+        enum: ['pending_storage', 'in_stock', 'repairing_or_parts', 'disposed'],
+        default: 'in_stock',
+        index: true
+    },
+    receivedDate: { type: Date, default: Date.now },
+    receivedBy: { type: String, default: '' },
+
+    disposalType: { type: String, default: '' },
+    disposalAmount: { type: Number, default: 0 },
+    disposalRecipient: { type: String, default: '' },
+    disposalDate: { type: Date, default: null },
+
+    notes: { type: String, default: '' },
+    images: [String],
+
+    movementHistory: [{
+        date: { type: Date, default: Date.now },
+        action: { type: String, default: '' },
+        fromLocation: { type: String, default: '' },
+        toLocation: { type: String, default: '' },
+        fromStatus: { type: String, default: '' },
+        toStatus: { type: String, default: '' },
+        note: { type: String, default: '' },
+        recordedBy: { type: String, default: 'System' }
+    }],
+
+    recordedBy: { type: String, default: 'System' }
+}, { timestamps: true });
+const ClaimInventory = mongoose.model('ClaimInventory', ClaimInventorySchema);
+
 // ProductCatalog Schema (ประเภทสินค้า, รุ่นสินค้า, สีสินค้า, ความจุสินค้า)
 const ProductCatalogSchema = new mongoose.Schema({
     category: {
@@ -846,16 +902,17 @@ const DEFAULT_SYSTEM_MENU_PERMISSIONS = [
     { id: 'nav-shops', name: 'ร้านค้า', category: 'operations', roles: ['admin'], enabled: true, order: 6 },
     { id: 'nav-claims', name: 'แจ้งเคลม', category: 'claims', roles: ['admin', 'sales'], enabled: true, order: 7 },
     { id: 'nav-tracking', name: 'ติดตามสถานะงานเคลม', category: 'claims', roles: ['admin', 'sales'], enabled: true, order: 8 },
-    { id: 'nav-approval', name: 'อนุมัติสัญญา', category: 'claims', roles: ['admin', 'approver'], enabled: true, order: 9 },
-    { id: 'nav-staff', name: 'จัดการพนักงาน', category: 'admin', roles: ['admin'], enabled: true, order: 10 },
-    { id: 'nav-finance-companies', name: 'จัดการไฟแนนซ์', category: 'admin', roles: ['admin'], enabled: true, order: 11 },
-    { id: 'nav-products', name: 'จัดการสินค้า', category: 'admin', roles: ['admin'], enabled: true, order: 12 },
-    { id: 'nav-package-management', name: 'จัดการแพ็กเกจ', category: 'admin', roles: ['admin'], enabled: true, order: 13 },
-    { id: 'nav-finance', name: 'การเงิน (Finance)', category: 'finance', roles: ['admin', 'approver', 'finance'], enabled: true, order: 14 },
-    { id: 'nav-deposit', name: 'การมัดจำ', category: 'finance', roles: ['admin', 'sales', 'finance'], enabled: true, order: 15 },
-    { id: 'nav-calculator', name: 'คำนวณราคา', category: 'tools', roles: ['admin', 'sales', 'approver', 'finance'], enabled: true, order: 16 },
-    { id: 'nav-permissions', name: 'จัดการสิทธิ์เมนู', category: 'admin', roles: ['admin'], enabled: true, order: 17 },
-    { id: 'nav-audit-logs', name: 'ประวัติการใช้งาน (Audit Log)', category: 'admin', roles: ['admin'], enabled: true, order: 18 }
+    { id: 'nav-claim-inventory', name: 'คลังสินค้าเคลม', category: 'claims', roles: ['admin'], enabled: true, order: 9 },
+    { id: 'nav-approval', name: 'อนุมัติสัญญา', category: 'claims', roles: ['admin', 'approver'], enabled: true, order: 10 },
+    { id: 'nav-staff', name: 'จัดการพนักงาน', category: 'admin', roles: ['admin'], enabled: true, order: 11 },
+    { id: 'nav-finance-companies', name: 'จัดการไฟแนนซ์', category: 'admin', roles: ['admin'], enabled: true, order: 12 },
+    { id: 'nav-products', name: 'จัดการสินค้า', category: 'admin', roles: ['admin'], enabled: true, order: 13 },
+    { id: 'nav-package-management', name: 'จัดการแพ็กเกจ', category: 'admin', roles: ['admin'], enabled: true, order: 14 },
+    { id: 'nav-finance', name: 'การเงิน (Finance)', category: 'finance', roles: ['admin', 'approver', 'finance'], enabled: true, order: 15 },
+    { id: 'nav-deposit', name: 'การมัดจำ', category: 'finance', roles: ['admin', 'sales', 'finance'], enabled: true, order: 16 },
+    { id: 'nav-calculator', name: 'คำนวณราคา', category: 'tools', roles: ['admin', 'sales', 'approver', 'finance'], enabled: true, order: 17 },
+    { id: 'nav-permissions', name: 'จัดการสิทธิ์เมนู', category: 'admin', roles: ['admin'], enabled: true, order: 18 },
+    { id: 'nav-audit-logs', name: 'ประวัติการใช้งาน (Audit Log)', category: 'admin', roles: ['admin'], enabled: true, order: 19 }
 ];
 
 // Helper function: ตรวจสอบข้อมูลอุปกรณ์ว่ามีอยู่ในระบบ "จัดการสินค้า" และเปิดใช้งานอยู่หรือไม่
@@ -10642,6 +10699,503 @@ app.put('/api/claims/:id/signatures', async (req, res) => {
         res.json({ success: true, claim });
     } catch (err) {
         res.status(400).json({ message: err.message });
+    }
+});
+
+// ═══════════════════════════════════════════════════════════════════
+// CLAIM INVENTORY API (เมนูคลังสินค้าเคลม - รับเครื่องสละสิทธิ์จัดเก็บ)
+// ═══════════════════════════════════════════════════════════════════
+
+const CLAIM_INVENTORY_STATUS_LABELS = {
+    pending_storage: 'รอจัดเก็บ',
+    in_stock: 'อยู่ในคลัง',
+    repairing_or_parts: 'ส่งซ่อมต่อ/แยกอะไหล่',
+    disposed: 'จำหน่ายออกแล้ว'
+};
+
+async function generateClaimInventoryCode() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const prefix = `CI-${y}${m}-`;
+    const latest = await ClaimInventory.findOne({ inventoryCode: new RegExp(`^${prefix}`) })
+        .sort({ inventoryCode: -1 })
+        .lean();
+    let nextNum = 1;
+    if (latest && latest.inventoryCode) {
+        const suffix = parseInt(String(latest.inventoryCode).replace(prefix, ''), 10);
+        if (Number.isFinite(suffix) && suffix >= 1) nextNum = suffix + 1;
+    }
+    return `${prefix}${String(nextNum).padStart(4, '0')}`;
+}
+
+function buildClaimInventoryQuery(query = {}) {
+    const { search, status, location, startDate, endDate } = query;
+    const andConditions = [];
+
+    if (status && status !== 'all') {
+        andConditions.push({ status: String(status) });
+    }
+    if (location && location !== 'all') {
+        andConditions.push({ storageLocation: String(location) });
+    }
+    if (startDate || endDate) {
+        const dateCond = {};
+        if (startDate) dateCond.$gte = new Date(String(startDate));
+        if (endDate) dateCond.$lte = new Date(String(endDate) + 'T23:59:59.999Z');
+        andConditions.push({ receivedDate: dateCond });
+    }
+    if (search && String(search).trim()) {
+        const regex = new RegExp(String(search).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+        andConditions.push({
+            $or: [
+                { inventoryCode: regex },
+                { claimId: regex },
+                { policyNumber: regex },
+                { deviceModel: regex },
+                { deviceType: regex },
+                { color: regex },
+                { capacity: regex },
+                { imei: regex },
+                { serialNumber: regex },
+                { customerName: regex },
+                { customerPhone: regex },
+                { storageLocation: regex },
+                { storageShelf: regex },
+                { symptoms: regex },
+                { conditionNote: regex },
+                { notes: regex },
+                { receivedBy: regex },
+                { disposalRecipient: regex }
+            ]
+        });
+    }
+    return andConditions.length > 0 ? { $and: andConditions } : {};
+}
+
+// 1. สรุปภาพรวมคลังสินค้าเคลม + นับเคสสละสิทธิ์ที่ยังไม่รับเข้าคลัง
+app.get('/api/claim-inventory/summary', async (req, res) => {
+    try {
+        const [agg, linkedClaimIds, distinctLocations] = await Promise.all([
+            ClaimInventory.aggregate([
+                {
+                    $group: {
+                        _id: null,
+                        totalCount: { $sum: 1 },
+                        pendingStorageCount: { $sum: { $cond: [{ $eq: ['$status', 'pending_storage'] }, 1, 0] } },
+                        inStockCount: { $sum: { $cond: [{ $eq: ['$status', 'in_stock'] }, 1, 0] } },
+                        repairingOrPartsCount: { $sum: { $cond: [{ $eq: ['$status', 'repairing_or_parts'] }, 1, 0] } },
+                        disposedCount: { $sum: { $cond: [{ $eq: ['$status', 'disposed'] }, 1, 0] } },
+                        totalRefundValue: { $sum: { $ifNull: ['$refundAmount', 0] } },
+                        totalDisposalValue: { $sum: { $ifNull: ['$disposalAmount', 0] } }
+                    }
+                }
+            ]),
+            ClaimInventory.distinct('claimRefId', { claimRefId: { $ne: null } }),
+            ClaimInventory.distinct('storageLocation', { storageLocation: { $nin: ['', null] } })
+        ]);
+
+        const unreceivedForfeitedCount = await Claim.countDocuments({
+            status: 'ลูกค้าสละสิทธิ์เครื่อง',
+            _id: { $nin: linkedClaimIds || [] }
+        });
+
+        const s = agg[0] || {
+            totalCount: 0,
+            pendingStorageCount: 0,
+            inStockCount: 0,
+            repairingOrPartsCount: 0,
+            disposedCount: 0,
+            totalRefundValue: 0,
+            totalDisposalValue: 0
+        };
+
+        res.json({
+            success: true,
+            summary: {
+                ...s,
+                unreceivedForfeitedCount,
+                distinctLocations: (distinctLocations || []).filter(Boolean).sort()
+            }
+        });
+    } catch (err) {
+        console.error('GET /api/claim-inventory/summary error:', err);
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// 2. รายการเคสเคลมที่ลูกค้าสละสิทธิ์แล้ว แต่ยังไม่ได้รับเข้าคลังสินค้าเคลม
+app.get('/api/claim-inventory/pending-claims', async (req, res) => {
+    try {
+        const linkedClaimIds = await ClaimInventory.distinct('claimRefId', { claimRefId: { $ne: null } });
+
+        const pendingClaims = await Claim.aggregate([
+            {
+                $match: {
+                    status: 'ลูกค้าสละสิทธิ์เครื่อง',
+                    _id: { $nin: linkedClaimIds || [] }
+                }
+            },
+            { $sort: { updatedAt: -1, createdAt: -1 } },
+            {
+                $lookup: {
+                    from: 'warranties',
+                    localField: 'warrantyId',
+                    foreignField: '_id',
+                    as: 'warrantyInfo'
+                }
+            },
+            {
+                $addFields: {
+                    policyNumber: { $ifNull: ['$policyNumber', { $arrayElemAt: ['$warrantyInfo.policyNumber', 0] }] },
+                    deviceType: { $ifNull: [{ $arrayElemAt: ['$warrantyInfo.device.type', 0] }, ''] },
+                    capacity: { $ifNull: [{ $arrayElemAt: ['$warrantyInfo.device.capacity', 0] }, ''] },
+                    color: { $ifNull: ['$color', { $arrayElemAt: ['$warrantyInfo.device.color', 0] }] },
+                    imei: { $ifNull: ['$imei', { $arrayElemAt: ['$warrantyInfo.device.imei', 0] }] },
+                    serialNumber: { $ifNull: ['$serialNumber', { $arrayElemAt: ['$warrantyInfo.device.serial', 0] }] },
+                    shopName: { $ifNull: ['$claimShopName', { $arrayElemAt: ['$warrantyInfo.shopName', 0] }] }
+                }
+            },
+            { $project: { warrantyInfo: 0 } }
+        ]);
+
+        res.json({ success: true, data: pendingClaims });
+    } catch (err) {
+        console.error('GET /api/claim-inventory/pending-claims error:', err);
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// 3. ส่งออก Excel รายการคลังสินค้าเคลม
+app.get('/api/claim-inventory/export/excel', async (req, res) => {
+    try {
+        const match = buildClaimInventoryQuery(req.query);
+        const items = await ClaimInventory.find(match).sort({ receivedDate: -1, createdAt: -1 }).lean();
+
+        const workbook = new ExcelJS.Workbook();
+        workbook.creator = 'EasyCare';
+        workbook.created = new Date();
+
+        const ws = workbook.addWorksheet('คลังสินค้าเคลม');
+        ws.columns = [
+            { header: 'ลำดับ', key: 'no', width: 8 },
+            { header: 'รหัสคลัง', key: 'inventoryCode', width: 18 },
+            { header: 'วันที่รับเข้าคลัง', key: 'receivedDate', width: 16 },
+            { header: 'รหัสเคลม', key: 'claimId', width: 16 },
+            { header: 'เลขกรมธรรม์', key: 'policyNumber', width: 18 },
+            { header: 'ประเภท', key: 'deviceType', width: 14 },
+            { header: 'รุ่นสินค้า', key: 'deviceModel', width: 24 },
+            { header: 'สี', key: 'color', width: 14 },
+            { header: 'ความจุ', key: 'capacity', width: 12 },
+            { header: 'IMEI', key: 'imei', width: 20 },
+            { header: 'Serial Number', key: 'serialNumber', width: 18 },
+            { header: 'อาการเสียเดิม', key: 'symptoms', width: 26 },
+            { header: 'สภาพเครื่อง/อุปกรณ์เสริม', key: 'conditionAndAcc', width: 28 },
+            { header: 'ที่อยู่จัดเก็บ', key: 'storageLocation', width: 26 },
+            { header: 'โซน / ชั้น / กล่อง', key: 'storageShelf', width: 18 },
+            { header: 'สถานะ', key: 'statusLabel', width: 20 },
+            { header: 'ยอดคืนเงินลูกค้า (บาท)', key: 'refundAmount', width: 20 },
+            { header: 'มูลค่าจำหน่ายคืน (บาท)', key: 'disposalAmount', width: 20 },
+            { header: 'ผู้รับต่อ/ผู้ซื้อ', key: 'disposalRecipient', width: 20 },
+            { header: 'ชื่อลูกค้าเดิม', key: 'customerName', width: 22 },
+            { header: 'หมายเหตุ', key: 'notes', width: 32 },
+            { header: 'ผู้รับเข้าคลัง', key: 'receivedBy', width: 18 }
+        ];
+        ws.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+        ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0D9488' } };
+
+        items.forEach((it, idx) => {
+            const condParts = [it.conditionNote, it.accessories ? `อุปกรณ์: ${it.accessories}` : ''].filter(Boolean);
+            ws.addRow({
+                no: idx + 1,
+                inventoryCode: it.inventoryCode || '-',
+                receivedDate: it.receivedDate ? new Date(it.receivedDate) : null,
+                claimId: it.claimId || '-',
+                policyNumber: it.policyNumber || '-',
+                deviceType: it.deviceType || '-',
+                deviceModel: it.deviceModel || '-',
+                color: it.color || '-',
+                capacity: it.capacity || '-',
+                imei: it.imei || '-',
+                serialNumber: it.serialNumber || '-',
+                symptoms: it.symptoms || '-',
+                conditionAndAcc: condParts.join(' | ') || '-',
+                storageLocation: it.storageLocation || '-',
+                storageShelf: it.storageShelf || '-',
+                statusLabel: CLAIM_INVENTORY_STATUS_LABELS[it.status] || it.status || '-',
+                refundAmount: Number(it.refundAmount || 0),
+                disposalAmount: Number(it.disposalAmount || 0),
+                disposalRecipient: it.disposalRecipient || '-',
+                customerName: it.customerName || '-',
+                notes: it.notes || '-',
+                receivedBy: it.receivedBy || it.recordedBy || '-'
+            });
+        });
+
+        ws.getColumn('receivedDate').numFmt = 'dd/mm/yyyy';
+        ws.getColumn('refundAmount').numFmt = '#,##0.00';
+        ws.getColumn('disposalAmount').numFmt = '#,##0.00';
+
+        // Sheet 2: สรุปคลังสินค้าเคลม
+        const wsSum = workbook.addWorksheet('สรุปคลังสินค้าเคลม');
+        wsSum.columns = [
+            { header: 'รายการสรุป', key: 'label', width: 38 },
+            { header: 'จำนวน', key: 'value', width: 20 }
+        ];
+        wsSum.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+        wsSum.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0D9488' } };
+
+        const countBy = (st) => items.filter(x => x.status === st).length;
+        const sumRefund = items.reduce((acc, x) => acc + Number(x.refundAmount || 0), 0);
+        const sumDisposal = items.reduce((acc, x) => acc + Number(x.disposalAmount || 0), 0);
+
+        wsSum.addRow({ label: 'จำนวนเครื่องทั้งหมดตามตัวกรอง (เครื่อง)', value: items.length });
+        wsSum.addRow({ label: 'รอจัดเก็บ (เครื่อง)', value: countBy('pending_storage') });
+        wsSum.addRow({ label: 'อยู่ในคลัง (เครื่อง)', value: countBy('in_stock') });
+        wsSum.addRow({ label: 'ส่งซ่อมต่อ/แยกอะไหล่ (เครื่อง)', value: countBy('repairing_or_parts') });
+        wsSum.addRow({ label: 'จำหน่ายออกแล้ว (เครื่อง)', value: countBy('disposed') });
+        wsSum.addRow({ label: 'มูลค่าชดเชยลูกค้าสะสม (บาท)', value: sumRefund });
+        wsSum.addRow({ label: 'มูลค่าจำหน่ายคืนสะสม (บาท)', value: sumDisposal });
+        wsSum.getColumn('value').numFmt = '#,##0.00';
+
+        const fileName = `claim_inventory_${new Date().toISOString().split('T')[0]}.xlsx`;
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+        await workbook.xlsx.write(res);
+        res.end();
+    } catch (err) {
+        console.error('GET /api/claim-inventory/export/excel error:', err);
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// 4. ดึงรายการสินค้าในคลังสินค้าเคลม (รองรับตัวกรอง)
+app.get('/api/claim-inventory', async (req, res) => {
+    try {
+        const match = buildClaimInventoryQuery(req.query);
+        const items = await ClaimInventory.find(match).sort({ receivedDate: -1, createdAt: -1 }).lean();
+        res.json({ success: true, data: items });
+    } catch (err) {
+        console.error('GET /api/claim-inventory error:', err);
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// 5. ดึงรายละเอียดรายการเดียว
+app.get('/api/claim-inventory/:id', async (req, res) => {
+    try {
+        const item = await ClaimInventory.findById(req.params.id).lean();
+        if (!item) return res.status(404).json({ success: false, message: 'ไม่พบข้อมูลสินค้าในคลังเคลม' });
+        res.json({ success: true, data: item });
+    } catch (err) {
+        console.error('GET /api/claim-inventory/:id error:', err);
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// 6. บันทึกรับเครื่องเข้าคลังสินค้าเคลม
+app.post('/api/claim-inventory', async (req, res) => {
+    try {
+        const body = req.body || {};
+        const deviceModel = String(body.deviceModel || '').trim();
+        if (!deviceModel) {
+            return res.status(400).json({ success: false, message: 'กรุณาระบุรุ่นสินค้า' });
+        }
+
+        let claimRefId = body.claimRefId || null;
+        if (claimRefId) {
+            const exists = await ClaimInventory.findOne({ claimRefId }).lean();
+            if (exists) {
+                return res.status(400).json({
+                    success: false,
+                    message: `เครื่องจากเคสเคลมนี้ถูกรับเข้าคลังแล้ว (รหัสคลัง: ${exists.inventoryCode})`
+                });
+            }
+        }
+
+        const inventoryCode = await generateClaimInventoryCode();
+        const validStatuses = ['pending_storage', 'in_stock', 'repairing_or_parts', 'disposed'];
+        const storageLocation = String(body.storageLocation || '').trim();
+        const storageShelf = String(body.storageShelf || '').trim();
+        const defaultStatus = storageLocation ? 'in_stock' : 'pending_storage';
+        const status = validStatuses.includes(body.status) ? body.status : defaultStatus;
+        const staffName = String(body.staffName || body.recordedBy || body.receivedBy || 'System').trim() || 'System';
+        const receivedBy = String(body.receivedBy || staffName).trim();
+        const images = Array.isArray(body.images) ? body.images.filter(Boolean) : [];
+        const locSummary = [storageLocation, storageShelf].filter(Boolean).join(' / ') || 'ยังไม่ระบุที่อยู่จัดเก็บ';
+
+        const created = await ClaimInventory.create({
+            inventoryCode,
+            sourceType: claimRefId ? 'claim' : 'manual',
+            claimRefId: claimRefId || null,
+            claimId: String(body.claimId || '').trim(),
+            policyNumber: String(body.policyNumber || '').trim(),
+            customerName: String(body.customerName || '').trim(),
+            customerPhone: String(body.customerPhone || '').trim(),
+            claimShopName: String(body.claimShopName || '').trim(),
+            refundAmount: Math.max(0, Number(body.refundAmount || 0) || 0),
+            deviceType: String(body.deviceType || '').trim(),
+            deviceModel,
+            color: String(body.color || '').trim(),
+            capacity: String(body.capacity || '').trim(),
+            imei: String(body.imei || '').trim(),
+            serialNumber: String(body.serialNumber || '').trim(),
+            symptoms: String(body.symptoms || '').trim(),
+            conditionNote: String(body.conditionNote || '').trim(),
+            accessories: String(body.accessories || '').trim(),
+            storageLocation,
+            storageShelf,
+            status,
+            receivedDate: body.receivedDate ? new Date(body.receivedDate) : new Date(),
+            receivedBy,
+            disposalType: String(body.disposalType || '').trim(),
+            disposalAmount: Math.max(0, Number(body.disposalAmount || 0) || 0),
+            disposalRecipient: String(body.disposalRecipient || '').trim(),
+            disposalDate: body.disposalDate ? new Date(body.disposalDate) : (status === 'disposed' ? new Date() : null),
+            notes: String(body.notes || '').trim(),
+            images,
+            movementHistory: [{
+                date: body.receivedDate ? new Date(body.receivedDate) : new Date(),
+                action: 'รับเครื่องเข้าคลัง',
+                fromLocation: body.claimShopName ? `เคสเคลม (${body.claimShopName})` : 'ภายนอก / รับเข้าใหม่',
+                toLocation: locSummary,
+                fromStatus: '',
+                toStatus: status,
+                note: String(body.notes || body.conditionNote || 'บันทึกรับเครื่องเข้าคลังสินค้าเคลม').trim(),
+                recordedBy: staffName
+            }],
+            recordedBy: staffName
+        });
+
+        await recordAuditLog(req, {
+            module: 'CLAIM_INVENTORY',
+            actionType: 'CREATE',
+            action: 'รับเครื่องเข้าคลังสินค้าเคลม',
+            detail: `รับเครื่อง ${created.deviceModel} (${created.inventoryCode}${created.claimId ? ` / เคลม ${created.claimId}` : ''}) เก็บที่: ${locSummary} สถานะ: ${CLAIM_INVENTORY_STATUS_LABELS[status] || status}`,
+            targetId: created.inventoryCode,
+            targetType: 'ClaimInventory',
+            metadata: { inventoryCode: created.inventoryCode, claimId: created.claimId, deviceModel: created.deviceModel, storageLocation, status }
+        });
+
+        res.status(201).json({ success: true, data: created });
+    } catch (err) {
+        console.error('POST /api/claim-inventory error:', err);
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// 7. แก้ไขรายละเอียด / ย้ายที่อยู่จัดเก็บ / เปลี่ยนสถานะ
+app.put('/api/claim-inventory/:id', async (req, res) => {
+    try {
+        const item = await ClaimInventory.findById(req.params.id);
+        if (!item) return res.status(404).json({ success: false, message: 'ไม่พบข้อมูลสินค้าในคลังเคลม' });
+
+        const body = req.body || {};
+        const staffName = String(body.staffName || body.recordedBy || 'System').trim() || 'System';
+        const oldLocationSummary = [item.storageLocation, item.storageShelf].filter(Boolean).join(' / ') || 'ยังไม่ระบุ';
+        const oldStatus = item.status;
+
+        const validStatuses = ['pending_storage', 'in_stock', 'repairing_or_parts', 'disposed'];
+
+        if (body.deviceModel !== undefined) {
+            const dm = String(body.deviceModel).trim();
+            if (!dm) return res.status(400).json({ success: false, message: 'กรุณาระบุรุ่นสินค้า' });
+            item.deviceModel = dm;
+        }
+        if (body.deviceType !== undefined) item.deviceType = String(body.deviceType).trim();
+        if (body.color !== undefined) item.color = String(body.color).trim();
+        if (body.capacity !== undefined) item.capacity = String(body.capacity).trim();
+        if (body.imei !== undefined) item.imei = String(body.imei).trim();
+        if (body.serialNumber !== undefined) item.serialNumber = String(body.serialNumber).trim();
+        if (body.claimId !== undefined) item.claimId = String(body.claimId).trim();
+        if (body.policyNumber !== undefined) item.policyNumber = String(body.policyNumber).trim();
+        if (body.customerName !== undefined) item.customerName = String(body.customerName).trim();
+        if (body.customerPhone !== undefined) item.customerPhone = String(body.customerPhone).trim();
+        if (body.claimShopName !== undefined) item.claimShopName = String(body.claimShopName).trim();
+        if (body.refundAmount !== undefined) item.refundAmount = Math.max(0, Number(body.refundAmount || 0) || 0);
+        if (body.symptoms !== undefined) item.symptoms = String(body.symptoms).trim();
+        if (body.conditionNote !== undefined) item.conditionNote = String(body.conditionNote).trim();
+        if (body.accessories !== undefined) item.accessories = String(body.accessories).trim();
+        if (body.storageLocation !== undefined) item.storageLocation = String(body.storageLocation).trim();
+        if (body.storageShelf !== undefined) item.storageShelf = String(body.storageShelf).trim();
+        if (body.status !== undefined && validStatuses.includes(body.status)) item.status = body.status;
+        if (body.receivedDate !== undefined && body.receivedDate) item.receivedDate = new Date(body.receivedDate);
+        if (body.receivedBy !== undefined) item.receivedBy = String(body.receivedBy).trim();
+        if (body.disposalType !== undefined) item.disposalType = String(body.disposalType).trim();
+        if (body.disposalAmount !== undefined) item.disposalAmount = Math.max(0, Number(body.disposalAmount || 0) || 0);
+        if (body.disposalRecipient !== undefined) item.disposalRecipient = String(body.disposalRecipient).trim();
+        if (body.disposalDate !== undefined) {
+            item.disposalDate = body.disposalDate ? new Date(body.disposalDate) : null;
+        } else if (item.status === 'disposed' && !item.disposalDate) {
+            item.disposalDate = new Date();
+        }
+        if (body.notes !== undefined) item.notes = String(body.notes).trim();
+        if (Array.isArray(body.images)) item.images = body.images.filter(Boolean);
+
+        const newLocationSummary = [item.storageLocation, item.storageShelf].filter(Boolean).join(' / ') || 'ยังไม่ระบุ';
+        const locationChanged = oldLocationSummary !== newLocationSummary;
+        const statusChanged = oldStatus !== item.status;
+        const movementNote = String(body.movementNote || '').trim();
+
+        if (locationChanged || statusChanged || movementNote) {
+            let actionLabel = 'อัปเดตข้อมูลสินค้า';
+            if (locationChanged && statusChanged) actionLabel = 'ย้ายที่อยู่จัดเก็บ & เปลี่ยนสถานะ';
+            else if (locationChanged) actionLabel = 'ย้ายที่อยู่จัดเก็บ';
+            else if (statusChanged) actionLabel = 'เปลี่ยนสถานะสินค้า';
+
+            item.movementHistory.push({
+                date: new Date(),
+                action: actionLabel,
+                fromLocation: oldLocationSummary,
+                toLocation: newLocationSummary,
+                fromStatus: oldStatus,
+                toStatus: item.status,
+                note: movementNote || (statusChanged && item.status === 'disposed'
+                    ? `${item.disposalType || 'จำหน่ายออก'}${item.disposalRecipient ? ` ให้ ${item.disposalRecipient}` : ''}${item.disposalAmount > 0 ? ` (${item.disposalAmount.toLocaleString()} บาท)` : ''}`
+                    : (body.notes !== undefined ? String(body.notes).trim() : '')),
+                recordedBy: staffName
+            });
+        }
+
+        await item.save();
+
+        await recordAuditLog(req, {
+            module: 'CLAIM_INVENTORY',
+            actionType: 'UPDATE',
+            action: 'แก้ไขข้อมูลคลังสินค้าเคลม',
+            detail: `อัปเดต ${item.inventoryCode} (${item.deviceModel}) ที่เก็บ: ${newLocationSummary} สถานะ: ${CLAIM_INVENTORY_STATUS_LABELS[item.status] || item.status}`,
+            targetId: item.inventoryCode,
+            targetType: 'ClaimInventory',
+            metadata: { inventoryCode: item.inventoryCode, oldStatus, newStatus: item.status, oldLocationSummary, newLocationSummary }
+        });
+
+        res.json({ success: true, data: item });
+    } catch (err) {
+        console.error('PUT /api/claim-inventory/:id error:', err);
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// 8. ลบรายการออกจากคลังสินค้าเคลม
+app.delete('/api/claim-inventory/:id', async (req, res) => {
+    try {
+        const item = await ClaimInventory.findByIdAndDelete(req.params.id);
+        if (!item) return res.status(404).json({ success: false, message: 'ไม่พบข้อมูลสินค้าในคลังเคลม' });
+
+        await recordAuditLog(req, {
+            module: 'CLAIM_INVENTORY',
+            actionType: 'DELETE',
+            action: 'ลบรายการคลังสินค้าเคลม',
+            detail: `ลบรายการ ${item.inventoryCode} (${item.deviceModel}${item.claimId ? ` / เคลม ${item.claimId}` : ''}) ออกจากคลังสินค้าเคลม`,
+            targetId: item.inventoryCode,
+            targetType: 'ClaimInventory',
+            metadata: { inventoryCode: item.inventoryCode, claimId: item.claimId, deviceModel: item.deviceModel }
+        });
+
+        res.json({ success: true, message: 'ลบรายการออกจากคลังสินค้าเคลมเรียบร้อยแล้ว' });
+    } catch (err) {
+        console.error('DELETE /api/claim-inventory/:id error:', err);
+        res.status(500).json({ success: false, message: err.message });
     }
 });
 

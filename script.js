@@ -439,6 +439,10 @@ document.addEventListener('DOMContentLoaded', () => {
             showAlert('warning', 'บัญชีของคุณไม่มีสิทธิ์เข้าเมนูจัดการแพ็กเกจ');
             viewName = 'dashboard';
         }
+        if (viewName === 'claim-inventory' && typeof hasPermission === 'function' && !hasPermission('nav-claim-inventory')) {
+            showAlert('warning', 'บัญชีของคุณไม่มีสิทธิ์เข้าเมนูคลังสินค้าเคลม');
+            viewName = 'dashboard';
+        }
         Object.keys(views).forEach(key => {
             if (views[key]) views[key].style.display = 'none';
         });
@@ -449,7 +453,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const membersNavLink = document.getElementById('membersNavLink');
         const shopsNavLink = document.getElementById('shopsNavLink');
 
-        if (viewName === 'dashboard' || viewName === 'members' || viewName === 'shops' || viewName === 'claims' || viewName === 'statusTracking' || viewName === 'approval' || viewName === 'staff' || viewName === 'executive' || viewName === 'finance' || viewName === 'deposit' || viewName === 'calculator' || viewName === 'dashboard-sales' || viewName === 'dashboard-approver' || viewName === 'finance-companies' || viewName === 'products' || viewName === 'package-management' || viewName === 'permissions' || viewName === 'audit-logs') {
+        if (viewName === 'dashboard' || viewName === 'members' || viewName === 'shops' || viewName === 'claims' || viewName === 'statusTracking' || viewName === 'claim-inventory' || viewName === 'approval' || viewName === 'staff' || viewName === 'executive' || viewName === 'finance' || viewName === 'deposit' || viewName === 'calculator' || viewName === 'dashboard-sales' || viewName === 'dashboard-approver' || viewName === 'finance-companies' || viewName === 'products' || viewName === 'package-management' || viewName === 'permissions' || viewName === 'audit-logs') {
             views.dashboard.style.display = 'block';
 
             // Hide all sub-views first
@@ -464,6 +468,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (claimsMain) claimsMain.style.display = 'none';
             const statusTrackingMain = document.getElementById('statusTrackingMain');
             if (statusTrackingMain) statusTrackingMain.style.display = 'none';
+            const claimInventoryMain = document.getElementById('claimInventoryMain');
+            if (claimInventoryMain) claimInventoryMain.style.display = 'none';
             const salesDashboardMain = document.getElementById('salesDashboardMain');
             if (salesDashboardMain) salesDashboardMain.style.display = 'none';
             const approverDashboardMain = document.getElementById('approverDashboardMain');
@@ -495,6 +501,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (claimsNavLinkEl) claimsNavLinkEl.classList.remove('active');
             const statusTrackingNavLinkEl = document.getElementById('statusTrackingNavLink');
             if (statusTrackingNavLinkEl) statusTrackingNavLinkEl.classList.remove('active');
+            const claimInventoryNavLinkEl = document.getElementById('claimInventoryNavLink');
+            if (claimInventoryNavLinkEl) claimInventoryNavLinkEl.classList.remove('active');
             const approvalNavLinkEl = document.getElementById('approvalNavLink');
             if (approvalNavLinkEl) approvalNavLinkEl.classList.remove('active');
             const staffNavLinkEl = document.getElementById('staffNavLink');
@@ -545,6 +553,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (statusTrackingNavLinkEl) statusTrackingNavLinkEl.classList.add('active');
                 fetchPendingClaims();
                 stopApprovalAutoRefresh(); // Stop approval refresh if leaving that view
+            } else if (viewName === 'claim-inventory') {
+                if (claimInventoryMain) claimInventoryMain.style.display = 'block';
+                if (claimInventoryNavLinkEl) claimInventoryNavLinkEl.classList.add('active');
+                stopApprovalAutoRefresh();
+                initClaimInventoryView();
             } else if (viewName === 'approval') {
                 if (approvalMain) approvalMain.style.display = 'block';
                 if (approvalNavLinkEl) approvalNavLinkEl.classList.add('active');
@@ -726,6 +739,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     showView(getDefaultViewForRole(data.user.role));
 
                     updateStatusTrackingBadge({ showToastIfOverdue: true });
+                    if (typeof updateClaimInventoryPendingBadge === 'function') updateClaimInventoryPendingBadge();
                 } else {
                     const loginError = document.getElementById('loginError');
                     if (loginError) {
@@ -860,6 +874,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const statusTrackingNavLink = document.getElementById('statusTrackingNavLink');
     if (statusTrackingNavLink) statusTrackingNavLink.addEventListener('click', (e) => { e.preventDefault(); showView('statusTracking'); });
+
+    const claimInventoryNavLink = document.getElementById('claimInventoryNavLink');
+    if (claimInventoryNavLink) claimInventoryNavLink.addEventListener('click', (e) => { e.preventDefault(); showView('claim-inventory'); });
 
     const approvalNavLink = document.getElementById('approvalNavLink');
     if (approvalNavLink) {
@@ -18225,6 +18242,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                         await openStatusUpdateModal(claim._id);
                         if (typeof fetchPendingClaims === 'function') fetchPendingClaims();
+                        if (typeof updateClaimInventoryPendingBadge === 'function') updateClaimInventoryPendingBadge();
                     } catch (e) {
                         console.error('Decision refund error:', e);
                         showAlert('error', e.message || 'เกิดข้อผิดพลาด');
@@ -21245,6 +21263,7 @@ document.addEventListener('DOMContentLoaded', () => {
         showView(getDefaultViewForRole(currentUser.role));
         updateStaffInfo();
         updateStatusTrackingBadge();
+        if (typeof updateClaimInventoryPendingBadge === 'function') updateClaimInventoryPendingBadge();
     } else {
         showView('login');
     }
@@ -25491,6 +25510,1338 @@ document.addEventListener('DOMContentLoaded', () => {
 
     window.initPackageManagementView = initPackageManagementView;
     window.renderPackageManagementCards = renderPackageManagementCards;
+
+    // ═══════════════════════════════════════════════════════════════════
+    // CLAIM INVENTORY MODULE (เมนูคลังสินค้าเคลม - รับเครื่องสละสิทธิ์จัดเก็บ)
+    // ═══════════════════════════════════════════════════════════════════
+
+    let claimInventoryItems = [];
+    let claimInventoryPendingClaims = [];
+    let claimInventoryLocations = [];
+    let claimInventoryListenersBound = false;
+    let claimInventorySearchTimer = null;
+
+    const CI_STATUS_META = {
+        pending_storage: { label: 'รอจัดเก็บ', shortLabel: 'รอจัดเก็บ', icon: '⏳', cls: 'ci-status-pending_storage', stepIdx: 0 },
+        in_stock: { label: 'อยู่ในคลัง', shortLabel: 'อยู่ในคลัง', icon: '📦', cls: 'ci-status-in_stock', stepIdx: 1 },
+        repairing_or_parts: { label: 'ส่งซ่อมต่อ/แยกอะไหล่', shortLabel: 'ส่งซ่อม/อะไหล่', icon: '🔧', cls: 'ci-status-repairing_or_parts', stepIdx: 2 },
+        disposed: { label: 'จำหน่ายออกแล้ว', shortLabel: 'จำหน่ายออกแล้ว', icon: '✅', cls: 'ci-status-disposed', stepIdx: 3 }
+    };
+
+    const CI_STATUS_ORDER = ['pending_storage', 'in_stock', 'repairing_or_parts', 'disposed'];
+
+    const CI_QUICK_MOVE_NOTES = [
+        'จัดเก็บเข้าชั้นวางเรียบร้อย',
+        'ย้ายเข้าคลังสำนักงานใหญ่',
+        'ส่งช่างตรวจแยกอะไหล่',
+        'จำหน่ายออกเรียบร้อย'
+    ];
+
+    function formatCiStatusBadge(status) {
+        const meta = CI_STATUS_META[status] || { label: status || '-', icon: '•', cls: 'ci-status-disposed' };
+        return `<span class="ci-status-badge ${meta.cls}">${meta.icon} ${escapeHtml(meta.label)}</span>`;
+    }
+
+    function renderCiStatusPickerHtml(hiddenInputId, currentStatus, pickerId) {
+        const active = CI_STATUS_META[currentStatus] ? currentStatus : 'in_stock';
+        return `
+            <input type="hidden" id="${hiddenInputId}" value="${active}">
+            <div class="ci-status-picker-grid" id="${pickerId}">
+                ${CI_STATUS_ORDER.map(st => {
+                    const m = CI_STATUS_META[st];
+                    return `
+                        <button type="button" class="ci-status-choice-btn ${active === st ? 'is-active' : ''}" data-ci-status="${st}">
+                            <span class="ci-sc-icon">${m.icon}</span>
+                            <span>${escapeHtml(m.shortLabel)}</span>
+                        </button>
+                    `;
+                }).join('')}
+            </div>
+        `;
+    }
+
+    function bindCiStatusPicker(pickerId, hiddenInputId, onChange) {
+        const picker = document.getElementById(pickerId);
+        const hiddenEl = document.getElementById(hiddenInputId);
+        if (!picker || !hiddenEl) return;
+        picker.querySelectorAll('.ci-status-choice-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const val = btn.getAttribute('data-ci-status') || 'in_stock';
+                hiddenEl.value = val;
+                picker.querySelectorAll('.ci-status-choice-btn').forEach(b => {
+                    b.classList.toggle('is-active', b === btn);
+                });
+                if (typeof onChange === 'function') onChange(val);
+            });
+        });
+    }
+
+    function renderCiQuickLocationChipsHtml(containerId) {
+        const locs = Array.isArray(claimInventoryLocations) ? claimInventoryLocations.slice(0, 8) : [];
+        if (locs.length === 0) return '';
+        return `
+            <div class="ci-quick-chips" id="${containerId}">
+                <span class="ci-quick-chips-label">ที่เก็บที่ใช้บ่อย:</span>
+                ${locs.map(loc => `<button type="button" class="ci-quick-chip" data-ci-loc="${escapeHtml(loc)}">📍 ${escapeHtml(loc)}</button>`).join('')}
+            </div>
+        `;
+    }
+
+    function bindCiQuickLocationChips(containerId, targetInputId) {
+        const container = document.getElementById(containerId);
+        const target = document.getElementById(targetInputId);
+        if (!container || !target) return;
+        container.querySelectorAll('[data-ci-loc]').forEach(chip => {
+            chip.addEventListener('click', () => {
+                target.value = chip.getAttribute('data-ci-loc') || '';
+                target.focus();
+            });
+        });
+    }
+
+    window.copyCiText = async function(text, label = 'ข้อมูล') {
+        const str = String(text || '').trim();
+        if (!str) return;
+        try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(str);
+            } else {
+                const ta = document.createElement('textarea');
+                ta.value = str;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                ta.remove();
+            }
+            if (typeof window.showToast === 'function') {
+                window.showToast('success', `คัดลอก ${label}: ${str} แล้ว`);
+            }
+        } catch (err) {
+            console.error('copyCiText error:', err);
+        }
+    };
+
+    async function updateClaimInventoryPendingBadge() {
+        if (!currentUser) return;
+        try {
+            const res = await fetch('/api/claim-inventory/summary');
+            const data = await res.json();
+            const badge = document.getElementById('claimInventoryPendingBadge');
+            if (badge && data && data.success && data.summary) {
+                const cnt = Number(data.summary.unreceivedForfeitedCount || 0);
+                if (cnt > 0) {
+                    badge.textContent = cnt > 99 ? '99+' : String(cnt);
+                    badge.style.display = 'inline-flex';
+                } else {
+                    badge.style.display = 'none';
+                }
+            }
+        } catch (err) {
+            console.error('updateClaimInventoryPendingBadge error:', err);
+        }
+    }
+
+    function bindClaimInventoryListeners() {
+        if (claimInventoryListenersBound) return;
+        claimInventoryListenersBound = true;
+
+        const searchEl = document.getElementById('ciSearchInput');
+        if (searchEl) {
+            searchEl.addEventListener('input', () => {
+                clearTimeout(claimInventorySearchTimer);
+                claimInventorySearchTimer = setTimeout(() => fetchClaimInventoryData(true), 260);
+            });
+        }
+
+        ['ciStatusFilter', 'ciLocationFilter', 'ciStartDate', 'ciEndDate'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.addEventListener('change', () => fetchClaimInventoryData());
+        });
+
+        const resetBtn = document.getElementById('ciResetBtn');
+        if (resetBtn) {
+            resetBtn.addEventListener('click', () => {
+                const s = document.getElementById('ciSearchInput'); if (s) s.value = '';
+                const st = document.getElementById('ciStatusFilter'); if (st) st.value = 'all';
+                const loc = document.getElementById('ciLocationFilter'); if (loc) loc.value = 'all';
+                const sd = document.getElementById('ciStartDate'); if (sd) sd.value = '';
+                const ed = document.getElementById('ciEndDate'); if (ed) ed.value = '';
+                fetchClaimInventoryData();
+            });
+        }
+
+        const refreshBtn = document.getElementById('btnRefreshClaimInventory');
+        if (refreshBtn) {
+            refreshBtn.addEventListener('click', async () => {
+                refreshBtn.classList.add('is-spinning');
+                try {
+                    await fetchClaimInventoryData(true);
+                    if (typeof window.showToast === 'function') {
+                        window.showToast('success', 'อัปเดตข้อมูลคลังสินค้าเคลมแล้ว');
+                    }
+                } finally {
+                    setTimeout(() => refreshBtn.classList.remove('is-spinning'), 250);
+                }
+            });
+        }
+
+        document.querySelectorAll('#claimInventoryMain .ci-stat-card').forEach(card => {
+            card.addEventListener('click', () => {
+                const targetStatus = card.getAttribute('data-ci-filter') || 'all';
+                const stEl = document.getElementById('ciStatusFilter');
+                if (stEl) stEl.value = targetStatus;
+                fetchClaimInventoryData();
+            });
+        });
+
+        const togglePendingBtn = document.getElementById('ciTogglePendingClaimsBtn');
+        if (togglePendingBtn) {
+            togglePendingBtn.addEventListener('click', () => {
+                const listEl = document.getElementById('ciPendingClaimsList');
+                if (!listEl) return;
+                const isHidden = listEl.style.display === 'none';
+                listEl.style.display = isHidden ? 'grid' : 'none';
+                togglePendingBtn.textContent = isHidden ? 'ซ่อนรายการ' : 'แสดงรายการ';
+            });
+        }
+
+        const addBtn = document.getElementById('btnAddClaimInventory');
+        if (addBtn) {
+            addBtn.addEventListener('click', () => openClaimInventoryModal({ mode: 'create' }));
+        }
+
+        const exportBtn = document.getElementById('btnExportClaimInventoryExcel');
+        if (exportBtn) {
+            exportBtn.addEventListener('click', () => exportClaimInventoryExcel());
+        }
+    }
+
+    async function initClaimInventoryView() {
+        bindClaimInventoryListeners();
+        await fetchClaimInventoryData();
+    }
+
+    function buildClaimInventoryFilterParams() {
+        const params = new URLSearchParams();
+        const search = (document.getElementById('ciSearchInput') || {}).value?.trim() || '';
+        const status = (document.getElementById('ciStatusFilter') || {}).value || 'all';
+        const location = (document.getElementById('ciLocationFilter') || {}).value || 'all';
+        const startDate = (document.getElementById('ciStartDate') || {}).value || '';
+        const endDate = (document.getElementById('ciEndDate') || {}).value || '';
+
+        if (search) params.set('search', search);
+        if (status && status !== 'all') params.set('status', status);
+        if (location && location !== 'all') params.set('location', location);
+        if (startDate) params.set('startDate', startDate);
+        if (endDate) params.set('endDate', endDate);
+        return params;
+    }
+
+    async function fetchClaimInventoryData(silent = false) {
+        if (!silent) showLoader('กำลังโหลดข้อมูลคลังสินค้าเคลม...');
+        try {
+            const params = buildClaimInventoryFilterParams();
+            const qs = params.toString() ? `?${params.toString()}` : '';
+
+            const [resSum, resPending, resList] = await Promise.all([
+                fetch('/api/claim-inventory/summary'),
+                fetch('/api/claim-inventory/pending-claims'),
+                fetch(`/api/claim-inventory${qs}`)
+            ]);
+
+            const [sumData, pendingData, listData] = await Promise.all([
+                resSum.json(),
+                resPending.json(),
+                resList.json()
+            ]);
+
+            if (sumData.success && sumData.summary) {
+                const s = sumData.summary;
+                const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+                setTxt('ciStatTotal', Number(s.totalCount || 0).toLocaleString());
+                setTxt('ciStatRefundTotal', `มูลค่าชดเชย ${formatNumber(s.totalRefundValue || 0)} ฿`);
+                setTxt('ciStatPendingStorage', Number(s.pendingStorageCount || 0).toLocaleString());
+                setTxt('ciStatInStock', Number(s.inStockCount || 0).toLocaleString());
+                setTxt('ciStatRepairing', Number(s.repairingOrPartsCount || 0).toLocaleString());
+                setTxt('ciStatDisposed', Number(s.disposedCount || 0).toLocaleString());
+                setTxt('ciStatDisposalTotal', `มูลค่าจำหน่ายคืน ${formatNumber(s.totalDisposalValue || 0)} ฿`);
+
+                claimInventoryLocations = Array.isArray(s.distinctLocations) ? s.distinctLocations : [];
+                const locSelect = document.getElementById('ciLocationFilter');
+                if (locSelect) {
+                    const prevVal = locSelect.value || 'all';
+                    locSelect.innerHTML = `<option value="all">ทุกที่อยู่จัดเก็บ</option>` +
+                        claimInventoryLocations.map(loc => `<option value="${escapeHtml(loc)}">📍 ${escapeHtml(loc)}</option>`).join('');
+                    locSelect.value = claimInventoryLocations.includes(prevVal) ? prevVal : 'all';
+                }
+
+                const badge = document.getElementById('claimInventoryPendingBadge');
+                if (badge) {
+                    const cnt = Number(s.unreceivedForfeitedCount || 0);
+                    badge.textContent = cnt > 99 ? '99+' : String(cnt);
+                    badge.style.display = cnt > 0 ? 'inline-flex' : 'none';
+                }
+            }
+
+            if (pendingData.success) {
+                claimInventoryPendingClaims = Array.isArray(pendingData.data) ? pendingData.data : [];
+                renderClaimInventoryPendingBanner(claimInventoryPendingClaims);
+            }
+
+            if (listData.success) {
+                claimInventoryItems = Array.isArray(listData.data) ? listData.data : [];
+                renderClaimInventoryTable(claimInventoryItems);
+            }
+
+            // Highlight selected KPI card
+            const activeSt = (document.getElementById('ciStatusFilter') || {}).value || 'all';
+            document.querySelectorAll('#claimInventoryMain .ci-stat-card').forEach(card => {
+                card.classList.toggle('is-selected', card.getAttribute('data-ci-filter') === activeSt);
+            });
+            const hintEl = document.getElementById('ciActiveFilterHint');
+            if (hintEl) {
+                const stMeta = CI_STATUS_META[activeSt];
+                hintEl.textContent = stMeta ? `กำลังกรอง: ${stMeta.icon} ${stMeta.label}` : 'แสดงทุกสถานะ';
+            }
+        } catch (err) {
+            console.error('fetchClaimInventoryData error:', err);
+            showAlert('error', 'ไม่สามารถโหลดข้อมูลคลังสินค้าเคลมได้');
+        } finally {
+            if (!silent) hideLoader();
+        }
+    }
+
+    function renderClaimInventoryPendingBanner(pendingClaims) {
+        const banner = document.getElementById('ciPendingClaimsBanner');
+        const listEl = document.getElementById('ciPendingClaimsList');
+        const countEl = document.getElementById('ciPendingClaimsCount');
+        if (!banner || !listEl) return;
+
+        if (!pendingClaims || pendingClaims.length === 0) {
+            banner.style.display = 'none';
+            listEl.innerHTML = '';
+            return;
+        }
+
+        banner.style.display = 'block';
+        if (countEl) countEl.textContent = String(pendingClaims.length);
+
+        listEl.innerHTML = pendingClaims.map(c => {
+            const refundStr = Number(c.refundAmount || 0).toLocaleString();
+            const dt = c.updatedAt || c.claimDate;
+            const dateStr = dt ? new Date(dt).toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' }) : '-';
+            const thumb = Array.isArray(c.images) && c.images.length > 0 ? c.images[0] : '';
+            const thumbHtml = thumb
+                ? `<img src="${escapeHtml(thumb)}" class="ci-pending-thumb" onclick="window.open('${escapeHtml(thumb)}','_blank')" title="คลิกดูรูปเครื่อง">`
+                : `<div class="ci-pending-thumb-placeholder">📱</div>`;
+            return `
+                <div class="ci-pending-item">
+                    ${thumbHtml}
+                    <div style="min-width: 0; flex: 1;">
+                        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                            <span style="font-family: monospace; font-weight: 800; font-size: 0.76rem; color: #b45309; background: #fef3c7; border: 1px solid #fde68a; padding: 1px 6px; border-radius: 5px;">${escapeHtml(c.claimId || '-')}</span>
+                            <span style="font-weight: 700; color: #0f172a; font-size: 0.86rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(c.deviceModel || '-')} ${c.color ? `(${escapeHtml(c.color)})` : ''}</span>
+                        </div>
+                        <div style="font-size: 0.74rem; color: #475569; margin-top: 3px;">
+                            ลูกค้า: <b>${escapeHtml(c.customerName || '-')}</b> • คืนเงิน: <b style="color: #dc2626;">${refundStr} ฿</b> • ${dateStr}
+                        </div>
+                        <div style="font-size: 0.72rem; color: #64748b; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(c.symptoms || '')}">
+                            อาการ: ${escapeHtml(c.symptoms || '-')} ${c.shopName ? `• สาขา: ${escapeHtml(c.shopName)}` : ''}
+                        </div>
+                    </div>
+                    <button type="button" class="ci-pending-receive-btn" onclick="window.receiveForfeitedClaimToInventory('${c._id}')">
+                        📥 รับเข้าคลัง
+                    </button>
+                </div>
+            `;
+        }).join('');
+    }
+
+    window.receiveForfeitedClaimToInventory = function(claimObjectId) {
+        const claim = claimInventoryPendingClaims.find(c => String(c._id) === String(claimObjectId));
+        if (!claim) {
+            showAlert('warning', 'ไม่พบข้อมูลเคสสละสิทธิ์นี้');
+            return;
+        }
+        openClaimInventoryModal({ mode: 'create', prefillClaim: claim });
+    };
+
+    function renderClaimInventoryTable(items) {
+        const tbody = document.getElementById('claimInventoryBody');
+        const emptyState = document.getElementById('claimInventoryEmptyState');
+        const countEl = document.getElementById('ciCountDisplay');
+        if (countEl) countEl.textContent = String((items || []).length);
+        if (!tbody) return;
+
+        tbody.innerHTML = '';
+        if (!items || items.length === 0) {
+            if (emptyState) emptyState.style.display = 'flex';
+            return;
+        }
+        if (emptyState) emptyState.style.display = 'none';
+
+        tbody.innerHTML = items.map((it, idx) => {
+            const recDate = it.receivedDate
+                ? new Date(it.receivedDate).toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' })
+                : '-';
+            const specs = [it.color, it.capacity].filter(Boolean).join(' • ');
+            const idsLine = [
+                it.imei ? `IMEI: ${escapeHtml(it.imei)}` : '',
+                it.serialNumber ? `S/N: ${escapeHtml(it.serialNumber)}` : ''
+            ].filter(Boolean).join(' | ');
+            const thumb = Array.isArray(it.images) && it.images.length > 0 ? it.images[0] : '';
+
+            const locHtml = it.storageLocation
+                ? `<div><button type="button" class="ci-location-chip" onclick="window.openMoveClaimInventoryModal('${it._id}')" title="คลิกเพื่อย้ายที่อยู่จัดเก็บ">📍 ${escapeHtml(it.storageLocation)}</button></div>${it.storageShelf ? `<div style="font-size: 0.74rem; color: #475569; margin-top: 4px; padding-left: 2px;">ชั้น/กล่อง: <b>${escapeHtml(it.storageShelf)}</b></div>` : ''}`
+                : `<button type="button" class="ci-location-empty" onclick="window.openMoveClaimInventoryModal('${it._id}')" title="คลิกเพื่อระบุที่อยู่จัดเก็บทันที">⚠️ คลิกเพื่อระบุที่เก็บ</button>`;
+
+            const notePreview = it.notes || it.conditionNote || '-';
+            const disposalCue = it.status === 'disposed' && (it.disposalAmount > 0 || it.disposalRecipient)
+                ? `<div style="font-size: 0.71rem; color: #059669; font-weight: 700; margin-top: 4px;">${it.disposalType ? escapeHtml(it.disposalType) + ' ' : ''}${it.disposalAmount > 0 ? formatNumber(it.disposalAmount) + ' ฿' : ''}</div>`
+                : '';
+
+            return `
+                <tr class="ci-table-row">
+                    <td style="text-align: center; color: #94a3b8; font-weight: 600; font-size: 0.8rem;">${idx + 1}</td>
+                    <td style="text-align: center;">
+                        <span class="ci-code-badge" onclick="window.openClaimInventoryDetailModal('${it._id}')" title="คลิกดูรายละเอียดเครื่อง">
+                            ${escapeHtml(it.inventoryCode || '-')}
+                        </span>
+                        <div style="font-size: 0.73rem; color: #64748b; margin-top: 4px;">${recDate}</div>
+                    </td>
+                    <td style="text-align: left;">
+                        <div style="display: flex; align-items: center; gap: 10px;">
+                            ${thumb ? `<img src="${escapeHtml(thumb)}" class="ci-thumb" onclick="window.open('${escapeHtml(thumb)}','_blank')" title="คลิกดูรูปเครื่องขนาดเต็ม">` : ''}
+                            <div style="min-width: 0;">
+                                <div>
+                                    ${it.deviceType ? `<span class="ci-device-type-tag">${escapeHtml(it.deviceType)}</span>` : ''}<span class="ci-product-link" onclick="window.openClaimInventoryDetailModal('${it._id}')" title="คลิกดูรายละเอียดและประวัติ">${escapeHtml(it.deviceModel || '-')}</span>
+                                </div>
+                                ${specs ? `<div style="font-size: 0.75rem; color: #475569; margin-top: 2px;">${escapeHtml(specs)}</div>` : ''}
+                                ${idsLine ? `<div style="font-size: 0.71rem; color: #64748b; font-family: monospace; margin-top: 2px;">${idsLine}</div>` : ''}
+                            </div>
+                        </div>
+                    </td>
+                    <td style="text-align: left;">
+                        ${it.claimId ? `<div style="font-size: 0.76rem; font-weight: 700; color: #4338ca;">เคลม: ${escapeHtml(it.claimId)} ${it.refundAmount > 0 ? `<span style="color: #dc2626;">(${formatNumber(it.refundAmount)} ฿)</span>` : ''}</div>` : `<div style="font-size: 0.74rem; color: #64748b;">บันทึกเข้าคลังเอง</div>`}
+                        ${it.customerName ? `<div style="font-size: 0.74rem; color: #334155; margin-top: 1px;">ลูกค้า: ${escapeHtml(it.customerName)}</div>` : ''}
+                        ${it.symptoms ? `<div style="font-size: 0.72rem; color: #94a3b8; max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px;" title="${escapeHtml(it.symptoms)}">อาการ: ${escapeHtml(it.symptoms)}</div>` : ''}
+                    </td>
+                    <td style="text-align: left;">${locHtml}</td>
+                    <td style="text-align: center;">
+                        ${formatCiStatusBadge(it.status)}
+                        ${disposalCue}
+                    </td>
+                    <td style="text-align: left;">
+                        <div style="font-size: 0.78rem; color: #334155; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(notePreview)}">${escapeHtml(notePreview)}</div>
+                        ${it.accessories ? `<div style="font-size: 0.71rem; color: #64748b; margin-top: 2px;">📦 ${escapeHtml(it.accessories)}</div>` : ''}
+                    </td>
+                    <td style="text-align: center;">
+                        <div class="ci-row-actions">
+                            <button type="button" class="ci-quick-move-btn" onclick="window.openMoveClaimInventoryModal('${it._id}')" title="ย้ายที่อยู่จัดเก็บ / เปลี่ยนสถานะ">
+                                📍 ย้าย/อัปเดต
+                            </button>
+                            <button type="button" class="ci-action-btn is-view" onclick="window.openClaimInventoryDetailModal('${it._id}')" title="ดูรายละเอียดและประวัติ">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                            </button>
+                            <button type="button" class="ci-action-btn is-edit" onclick="window.openEditClaimInventoryModal('${it._id}')" title="แก้ไขรายละเอียด">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+                            </button>
+                            <button type="button" class="ci-action-btn is-delete" onclick="window.deleteClaimInventory('${it._id}')" title="ลบรายการ">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    async function openClaimInventoryModal({ mode = 'create', item = null, prefillClaim = null } = {}) {
+        const isEdit = mode === 'edit' && item;
+        const todayStr = new Date().toISOString().split('T')[0];
+        const defaultStaff = (typeof currentUser !== 'undefined' && currentUser && currentUser.staffName) ? currentUser.staffName : '';
+        const pendingList = Array.isArray(claimInventoryPendingClaims) ? claimInventoryPendingClaims : [];
+        const initSource = isEdit ? (item.sourceType || 'manual') : (prefillClaim || pendingList.length > 0 ? 'claim' : 'manual');
+        const hasPrefilledClaim = !isEdit && Boolean(prefillClaim);
+
+        const base = isEdit ? item : (prefillClaim ? {
+            claimRefId: prefillClaim._id,
+            claimId: prefillClaim.claimId || '',
+            policyNumber: prefillClaim.policyNumber || '',
+            customerName: prefillClaim.customerName || '',
+            customerPhone: prefillClaim.customerPhone || '',
+            claimShopName: prefillClaim.shopName || prefillClaim.claimShopName || '',
+            refundAmount: Number(prefillClaim.refundAmount || 0),
+            deviceType: prefillClaim.deviceType || '',
+            deviceModel: prefillClaim.deviceModel || '',
+            color: prefillClaim.color || '',
+            capacity: prefillClaim.capacity || '',
+            imei: prefillClaim.imei || '',
+            serialNumber: prefillClaim.serialNumber || '',
+            symptoms: prefillClaim.symptoms || '',
+            images: Array.isArray(prefillClaim.images) ? [...prefillClaim.images] : [],
+            status: 'in_stock',
+            receivedDate: todayStr,
+            receivedBy: defaultStaff
+        } : {
+            status: 'in_stock',
+            receivedDate: todayStr,
+            receivedBy: defaultStaff,
+            images: []
+        });
+
+        const recDateVal = base.receivedDate
+            ? (typeof base.receivedDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(base.receivedDate) ? base.receivedDate : new Date(base.receivedDate).toISOString().split('T')[0])
+            : todayStr;
+        const dispDateVal = base.disposalDate ? new Date(base.disposalDate).toISOString().split('T')[0] : '';
+        let workingImages = Array.isArray(base.images) ? [...base.images] : [];
+        let pendingUploadPromises = [];
+
+        const locationDatalist = claimInventoryLocations.map(l => `<option value="${escapeHtml(l)}"></option>`).join('');
+        const pendingClaimOptions = pendingList.map(c =>
+            `<option value="${c._id}" ${prefillClaim && String(prefillClaim._id) === String(c._id) ? 'selected' : ''}>${escapeHtml(c.claimId || '-')} — ${escapeHtml(c.deviceModel || '-')} (${escapeHtml(c.customerName || '-')}) | คืนเงิน ${Number(c.refundAmount || 0).toLocaleString()} ฿</option>`
+        ).join('');
+
+        const hasClaimRefInitial = isEdit || Boolean(base.claimId || Number(base.refundAmount || 0) > 0);
+
+        const buildClaimSummaryHtml = (c) => {
+            if (!c) return '';
+            const specsStr = [c.deviceType, c.color, c.capacity].filter(Boolean).join(' • ');
+            const idsStr = [c.imei ? `IMEI: ${escapeHtml(c.imei)}` : '', c.serialNumber ? `S/N: ${escapeHtml(c.serialNumber)}` : ''].filter(Boolean).join(' | ');
+            return `
+                <div class="ci-claim-summary-header">
+                    <div style="min-width: 0; flex: 1;">
+                        <div style="display: flex; align-items: center; gap: 7px; flex-wrap: wrap;">
+                            <span style="font-family: monospace; font-weight: 800; font-size: 0.78rem; color: #0e7490; background: #ffffff; border: 1px solid #67e8f9; padding: 2px 7px; border-radius: 6px;">${escapeHtml(c.claimId || 'เคลมสละสิทธิ์')}</span>
+                            <span style="font-size: 0.96rem; font-weight: 800; color: #0f172a;">${escapeHtml(c.deviceModel || '-')}</span>
+                        </div>
+                        ${specsStr ? `<div style="font-size: 0.77rem; color: #475569; margin-top: 3px;">${escapeHtml(specsStr)}</div>` : ''}
+                        ${idsStr ? `<div style="font-size: 0.73rem; color: #64748b; font-family: monospace; margin-top: 2px;">${idsStr}</div>` : ''}
+                    </div>
+                    <button type="button" id="ciToggleDeviceEditBtn" class="ci-toggle-edit-btn">✏️ แก้ไขข้อมูลเครื่อง</button>
+                </div>
+                <div class="ci-claim-summary-meta">
+                    <span>👤 ลูกค้า: <b>${escapeHtml(c.customerName || '-')}</b></span>
+                    <span>💸 คืนเงิน: <b style="color: #dc2626;">${formatNumber(c.refundAmount || 0)} ฿</b></span>
+                    ${c.symptoms ? `<span>⚠️ อาการ: <b>${escapeHtml(c.symptoms)}</b></span>` : ''}
+                </div>
+            `;
+        };
+
+        const { value: formValues } = await Swal.fire({
+            width: 720,
+            background: '#ffffff',
+            showCloseButton: true,
+            showCancelButton: true,
+            confirmButtonText: isEdit ? '💾 บันทึกการแก้ไข' : '📥 บันทึกรับเครื่องเข้าคลัง',
+            cancelButtonText: 'ยกเลิก',
+            focusConfirm: false,
+            buttonsStyling: false,
+            customClass: {
+                popup: 'swal-hq-popup-custom',
+                htmlContainer: 'swal-hq-html-container',
+                actions: 'swal-hq-actions',
+                confirmButton: 'swal-hq-confirm-btn',
+                cancelButton: 'swal-hq-cancel-btn'
+            },
+            html: `
+                <div class="ci-modal-body">
+                    <div class="ci-modal-header">
+                        <div class="ci-modal-header-left">
+                            <div class="ci-modal-header-icon">📦</div>
+                            <div>
+                                <div class="ci-modal-title">${isEdit ? `แก้ไขข้อมูลสินค้าเคลม (${escapeHtml(item.inventoryCode)})` : 'บันทึกรับเครื่องเข้าคลังสินค้าเคลม'}</div>
+                                <div class="ci-modal-subtitle">${isEdit ? 'ปรับปรุงรายละเอียดเครื่อง ที่อยู่จัดเก็บ สถานะ และหมายเหตุ' : 'กรอกที่อยู่จัดเก็บ สถานะ และหมายเหตุเพื่อรับเครื่องเข้าสต็อกอย่างรวดเร็ว'}</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    ${!isEdit ? `
+                    <div class="ci-mode-tabs">
+                        <button type="button" id="ciModeClaimBtn" class="ci-mode-tab ${initSource === 'claim' ? 'is-active' : ''}">
+                            📋 ดึงจากเคสสละสิทธิ์ (${pendingList.length})
+                        </button>
+                        <button type="button" id="ciModeManualBtn" class="ci-mode-tab ${initSource === 'manual' ? 'is-active' : ''}">
+                            ✍️ กรอกข้อมูลเครื่องเอง
+                        </button>
+                    </div>
+
+                    <div id="ciClaimPickerBox" class="ci-claim-picker-box" style="display: ${initSource === 'claim' ? 'block' : 'none'};">
+                        <label class="ci-field-label" style="color: #92400e;">เลือกเคสลูกค้าสละสิทธิ์ (ดึงข้อมูลเครื่องอัตโนมัติ):</label>
+                        ${pendingList.length > 0 ? `
+                        <select id="ciClaimSelect" class="ci-input" style="border-color: #f59e0b;">
+                            <option value="">-- เลือกเคสเคลมที่ลูกค้าสละสิทธิ์ --</option>
+                            ${pendingClaimOptions}
+                        </select>
+                        ` : `<div style="font-size: 0.8rem; color: #b45309;">ไม่มีเคสสละสิทธิ์ที่ค้างรับเข้าคลังในขณะนี้ — สามารถสลับไปแท็บ "กรอกข้อมูลเครื่องเอง" ได้ทันที</div>`}
+                    </div>
+
+                    <div id="ciClaimSummaryCard" class="ci-claim-summary-card" style="display: ${hasPrefilledClaim ? 'block' : 'none'};">
+                        ${hasPrefilledClaim ? buildClaimSummaryHtml(prefillClaim) : ''}
+                    </div>
+                    ` : ''}
+
+                    <input type="hidden" id="ciClaimRefId" value="${escapeHtml(base.claimRefId || '')}">
+                    <input type="hidden" id="ciPolicyNumber" value="${escapeHtml(base.policyNumber || '')}">
+                    <input type="hidden" id="ciCustomerName" value="${escapeHtml(base.customerName || '')}">
+                    <input type="hidden" id="ciCustomerPhone" value="${escapeHtml(base.customerPhone || '')}">
+                    <input type="hidden" id="ciClaimShopName" value="${escapeHtml(base.claimShopName || '')}">
+
+                    <!-- Section 1: Product Specs (auto-collapsed when receiving from a selected claim for 1-screen focus) -->
+                    <div id="ciProductFieldsWrapper" class="ci-section-card" style="display: ${hasPrefilledClaim ? 'none' : 'block'};">
+                        <div class="ci-section-title">
+                            <span>📱 ข้อมูลตัวเครื่อง</span>
+                        </div>
+                        <div class="ci-grid-1-2-1" style="margin-bottom: 9px;">
+                            <div>
+                                <label class="ci-field-label">ประเภท</label>
+                                <input type="text" id="ciDeviceType" class="ci-input" value="${escapeHtml(base.deviceType || '')}" placeholder="เช่น iPhone, iPad">
+                            </div>
+                            <div>
+                                <label class="ci-field-label">รุ่นสินค้า <span style="color:#ef4444;">*</span></label>
+                                <input type="text" id="ciDeviceModel" class="ci-input" style="font-weight: 700;" value="${escapeHtml(base.deviceModel || '')}" placeholder="เช่น iPhone 15 Pro Max">
+                            </div>
+                            <div>
+                                <label class="ci-field-label">ความจุ</label>
+                                <input type="text" id="ciCapacity" class="ci-input" value="${escapeHtml(base.capacity || '')}" placeholder="เช่น 256GB">
+                            </div>
+                        </div>
+                        <div class="ci-grid-3" style="margin-bottom: 9px;">
+                            <div>
+                                <label class="ci-field-label">สี</label>
+                                <input type="text" id="ciColor" class="ci-input" value="${escapeHtml(base.color || '')}" placeholder="เช่น Natural Titanium">
+                            </div>
+                            <div>
+                                <label class="ci-field-label">IMEI</label>
+                                <input type="text" id="ciImei" class="ci-input" style="font-family: monospace;" value="${escapeHtml(base.imei || '')}" placeholder="เลข IMEI (ถ้ามี)">
+                            </div>
+                            <div>
+                                <label class="ci-field-label">Serial Number</label>
+                                <input type="text" id="ciSerial" class="ci-input" style="font-family: monospace;" value="${escapeHtml(base.serialNumber || '')}" placeholder="เลข Serial (ถ้ามี)">
+                            </div>
+                        </div>
+                        <div style="margin-bottom: 8px;">
+                            <label class="ci-field-label">อาการเสีย / สาเหตุที่ลูกค้าไม่ซ่อม</label>
+                            <input type="text" id="ciSymptoms" class="ci-input" value="${escapeHtml(base.symptoms || '')}" placeholder="เช่น จอแตก, บอร์ดช็อต, น้ำเข้า">
+                        </div>
+
+                        <div>
+                            <button type="button" id="ciToggleClaimRefBtn" class="ci-collapsible-toggle">
+                                ${hasClaimRefInitial ? '▾ ซ่อนข้อมูลอ้างอิงเคลมเดิม' : '▸ เพิ่มข้อมูลอ้างอิงเคลมเดิม / ยอดชดเชย (ถ้ามี)'}
+                            </button>
+                            <div id="ciClaimRefFields" class="ci-grid-2" style="display: ${hasClaimRefInitial ? 'grid' : 'none'}; margin-top: 8px; padding-top: 8px; border-top: 1px dashed #cbd5e1;">
+                                <div>
+                                    <label class="ci-field-label">รหัสเคลมอ้างอิง</label>
+                                    <input type="text" id="ciClaimId" class="ci-input" value="${escapeHtml(base.claimId || '')}" placeholder="เช่น CL-...">
+                                </div>
+                                <div>
+                                    <label class="ci-field-label">ยอดเงินชดเชยที่คืนลูกค้า (บาท)</label>
+                                    <input type="number" id="ciRefundAmount" class="ci-input" style="font-weight: 700; color: #dc2626;" value="${Number(base.refundAmount || 0)}" min="0" step="0.01">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Section 2: Storage Location & Visual Status Picker (Highlighted Primary Action Area) -->
+                    <div class="ci-section-card is-highlight">
+                        <div class="ci-section-title">
+                            <span>📍 ที่อยู่จัดเก็บ & สถานะสต็อก</span>
+                        </div>
+                        <div class="ci-grid-loc" style="margin-bottom: 6px;">
+                            <div>
+                                <label class="ci-field-label">ที่อยู่จัดเก็บ (สาขา / คลัง / สถานที่เก็บ)</label>
+                                <input type="text" id="ciStorageLocation" class="ci-input" style="border-color: #14b8a6;" list="ciLocationDatalist" value="${escapeHtml(base.storageLocation || '')}" placeholder="เช่น คลังสำนักงานใหญ่, ตู้เซฟสาขาพิพิธภักดี">
+                                <datalist id="ciLocationDatalist">${locationDatalist}</datalist>
+                            </div>
+                            <div>
+                                <label class="ci-field-label">โซน / ชั้นวาง / กล่อง</label>
+                                <input type="text" id="ciStorageShelf" class="ci-input" value="${escapeHtml(base.storageShelf || '')}" placeholder="เช่น ตู้ A ชั้น 2 กล่อง 05">
+                            </div>
+                        </div>
+                        ${renderCiQuickLocationChipsHtml('ciQuickLocChipsMain')}
+
+                        <div style="margin-top: 11px;">
+                            <label class="ci-field-label">เลือกสถานะปัจจุบัน</label>
+                            ${renderCiStatusPickerHtml('ciStatus', base.status || 'in_stock', 'ciStatusPickerMain')}
+                        </div>
+
+                        <div class="ci-grid-2" style="margin-top: 10px;">
+                            <div>
+                                <label class="ci-field-label">วันที่รับเข้าคลัง</label>
+                                <input type="date" id="ciReceivedDate" class="ci-input" value="${recDateVal}">
+                            </div>
+                            <div>
+                                <label class="ci-field-label">ผู้รับเข้าคลัง</label>
+                                <input type="text" id="ciReceivedBy" class="ci-input" value="${escapeHtml(base.receivedBy || defaultStaff)}" placeholder="ชื่อพนักงานผู้รับ">
+                            </div>
+                        </div>
+
+                        <!-- Disposal / Follow-up Details (visible when repairing_or_parts or disposed) -->
+                        <div id="ciDisposalGroup" class="ci-grid-4" style="display: ${(base.status === 'disposed' || base.status === 'repairing_or_parts') ? 'grid' : 'none'}; margin-top: 11px; padding-top: 11px; border-top: 1px dashed #5eead4;">
+                            <div>
+                                <label class="ci-field-label">รูปแบบจัดการ</label>
+                                <input type="text" id="ciDisposalType" class="ci-input" style="height: 35px; font-size: 0.8rem;" value="${escapeHtml(base.disposalType || '')}" placeholder="ขายมือสอง / แยกอะไหล่">
+                            </div>
+                            <div>
+                                <label class="ci-field-label">ผู้รับต่อ / ผู้ซื้อ</label>
+                                <input type="text" id="ciDisposalRecipient" class="ci-input" style="height: 35px; font-size: 0.8rem;" value="${escapeHtml(base.disposalRecipient || '')}" placeholder="ชื่อช่าง / ร้าน / ผู้ซื้อ">
+                            </div>
+                            <div>
+                                <label class="ci-field-label">มูลค่าจำหน่ายคืน (฿)</label>
+                                <input type="number" id="ciDisposalAmount" class="ci-input" style="height: 35px; font-size: 0.8rem; font-weight: 700; color: #059669;" value="${Number(base.disposalAmount || 0)}" min="0" step="0.01">
+                            </div>
+                            <div>
+                                <label class="ci-field-label">วันที่ดำเนินการ</label>
+                                <input type="date" id="ciDisposalDate" class="ci-input" style="height: 35px; font-size: 0.8rem;" value="${dispDateVal}">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Section 3: Condition, Accessories, Notes & Photos (Always readily accessible) -->
+                    <div class="ci-section-card" style="margin-bottom: 0;">
+                        <div class="ci-section-title">
+                            <span>📝 สภาพเครื่อง อุปกรณ์เสริม หมายเหตุ & รูปภาพ</span>
+                        </div>
+                        <div class="ci-grid-2" style="margin-bottom: 9px;">
+                            <div>
+                                <label class="ci-field-label">สภาพตัวเครื่องตอนรับเข้าคลัง</label>
+                                <input type="text" id="ciConditionNote" class="ci-input" value="${escapeHtml(base.conditionNote || '')}" placeholder="เช่น เปิดไม่ติด, รอยถลอก, ปลด iCloud แล้ว">
+                            </div>
+                            <div>
+                                <label class="ci-field-label">อุปกรณ์เสริมที่ติดมา</label>
+                                <input type="text" id="ciAccessories" class="ci-input" value="${escapeHtml(base.accessories || '')}" placeholder="เช่น ตัวเครื่องเปล่า, กล่อง, สายชาร์จ">
+                            </div>
+                        </div>
+
+                        <div style="margin-bottom: 10px;">
+                            <label class="ci-field-label">หมายเหตุเพิ่มเติม</label>
+                            <textarea id="ciNotes" class="ci-textarea" rows="2" placeholder="บันทึกรายละเอียดเพิ่มเติม เช่น รหัสปลดล็อก, ข้อมูลที่ต้องติดตาม, หมายเหตุการจัดเก็บ...">${escapeHtml(base.notes || '')}</textarea>
+                        </div>
+
+                        <div>
+                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+                                <label class="ci-field-label" style="margin: 0;">📷 รูปภาพตัวเครื่อง / หลักฐานการจัดเก็บ <span style="font-weight: 400; color: #94a3b8;">(ถ้ามี)</span></label>
+                                <button type="button" id="ciAddPhotosBtn" style="padding: 5px 11px; font-size: 0.76rem; font-weight: 700; background: #ecfeff; color: #0e7490; border: 1px solid #67e8f9; border-radius: 7px; cursor: pointer;">➕ เพิ่มรูปภาพ</button>
+                                <input type="file" id="ciPhotoFilesInput" accept="image/*" multiple style="display: none;">
+                            </div>
+                            <div id="ciPhotosPreviewGrid" class="ci-photo-dropzone"></div>
+                        </div>
+                    </div>
+                </div>
+            `,
+            didOpen: () => {
+                const renderPhotos = () => {
+                    const grid = document.getElementById('ciPhotosPreviewGrid');
+                    if (!grid) return;
+                    if (workingImages.length === 0) {
+                        grid.innerHTML = `<span style="font-size: 0.76rem; color: #94a3b8;">ยังไม่มีรูปภาพแนบ (คลิก "เพิ่มรูปภาพ" เพื่ออัปโหลด)</span>`;
+                        return;
+                    }
+                    grid.innerHTML = workingImages.map((url, idx) => `
+                        <div class="ci-photo-thumb-wrap">
+                            <img src="${escapeHtml(url)}" class="ci-photo-thumb" onclick="window.open('${escapeHtml(url)}','_blank')" title="คลิกดูรูปขนาดเต็ม">
+                            <button type="button" class="ci-photo-rm-btn" data-ci-rm-img="${idx}" title="ลบรูปนี้">✕</button>
+                        </div>
+                    `).join('');
+                    grid.querySelectorAll('[data-ci-rm-img]').forEach(btn => {
+                        btn.addEventListener('click', (e) => {
+                            e.stopPropagation();
+                            const i = parseInt(btn.getAttribute('data-ci-rm-img'), 10);
+                            if (Number.isFinite(i)) {
+                                workingImages.splice(i, 1);
+                                renderPhotos();
+                            }
+                        });
+                    });
+                };
+                renderPhotos();
+
+                const addPhotosBtn = document.getElementById('ciAddPhotosBtn');
+                const fileInput = document.getElementById('ciPhotoFilesInput');
+                if (addPhotosBtn && fileInput) {
+                    addPhotosBtn.addEventListener('click', () => fileInput.click());
+                    fileInput.addEventListener('change', async () => {
+                        const files = Array.from(fileInput.files || []);
+                        if (files.length === 0) return;
+                        addPhotosBtn.textContent = '⏳ กำลังอัปโหลด...';
+                        addPhotosBtn.disabled = true;
+                        const uploadAll = Promise.all(files.map(async (f) => {
+                            const fd = new FormData();
+                            fd.append('file', f);
+                            const upRes = await fetch('/api/upload/single', { method: 'POST', body: fd });
+                            if (upRes.ok) {
+                                const upData = await upRes.json();
+                                if (upData && upData.url) workingImages.push(upData.url);
+                            }
+                        }));
+                        pendingUploadPromises.push(uploadAll);
+                        try {
+                            await uploadAll;
+                            renderPhotos();
+                        } finally {
+                            fileInput.value = '';
+                            addPhotosBtn.textContent = '➕ เพิ่มรูปภาพ';
+                            addPhotosBtn.disabled = false;
+                        }
+                    });
+                }
+
+                // Bind 4-tile visual status picker & disposal toggle
+                const disposalGroup = document.getElementById('ciDisposalGroup');
+                bindCiStatusPicker('ciStatusPickerMain', 'ciStatus', (v) => {
+                    if (disposalGroup) {
+                        disposalGroup.style.display = (v === 'disposed' || v === 'repairing_or_parts') ? 'grid' : 'none';
+                    }
+                });
+
+                // Bind Quick Location Chips
+                bindCiQuickLocationChips('ciQuickLocChipsMain', 'ciStorageLocation');
+
+                // Bind collapsible Claim Ref toggle in manual mode
+                const toggleClaimRefBtn = document.getElementById('ciToggleClaimRefBtn');
+                const claimRefFields = document.getElementById('ciClaimRefFields');
+                if (toggleClaimRefBtn && claimRefFields) {
+                    toggleClaimRefBtn.addEventListener('click', () => {
+                        const isHidden = claimRefFields.style.display === 'none';
+                        claimRefFields.style.display = isHidden ? 'grid' : 'none';
+                        toggleClaimRefBtn.textContent = isHidden ? '▾ ซ่อนข้อมูลอ้างอิงเคลมเดิม' : '▸ เพิ่มข้อมูลอ้างอิงเคลมเดิม / ยอดชดเชย (ถ้ามี)';
+                    });
+                }
+
+                // Bind Claim Summary Card toggle button
+                const productWrapper = document.getElementById('ciProductFieldsWrapper');
+                const summaryCard = document.getElementById('ciClaimSummaryCard');
+                const wireSummaryEditToggle = () => {
+                    const toggleEditBtn = document.getElementById('ciToggleDeviceEditBtn');
+                    if (toggleEditBtn && productWrapper) {
+                        toggleEditBtn.addEventListener('click', () => {
+                            const isHidden = productWrapper.style.display === 'none';
+                            productWrapper.style.display = isHidden ? 'block' : 'none';
+                            toggleEditBtn.textContent = isHidden ? '▴ ซ่อนฟอร์มแก้ไขเครื่อง' : '✏️ แก้ไขข้อมูลเครื่อง';
+                        });
+                    }
+                };
+                wireSummaryEditToggle();
+
+                const modeClaimBtn = document.getElementById('ciModeClaimBtn');
+                const modeManualBtn = document.getElementById('ciModeManualBtn');
+                const claimPickerBox = document.getElementById('ciClaimPickerBox');
+                const claimSelect = document.getElementById('ciClaimSelect');
+
+                const fillFromClaim = (c) => {
+                    if (!c) return;
+                    const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? ''; };
+                    setV('ciClaimRefId', c._id || '');
+                    setV('ciClaimId', c.claimId || '');
+                    setV('ciPolicyNumber', c.policyNumber || '');
+                    setV('ciCustomerName', c.customerName || '');
+                    setV('ciCustomerPhone', c.customerPhone || '');
+                    setV('ciClaimShopName', c.shopName || c.claimShopName || '');
+                    setV('ciRefundAmount', Number(c.refundAmount || 0));
+                    setV('ciDeviceType', c.deviceType || '');
+                    setV('ciDeviceModel', c.deviceModel || '');
+                    setV('ciColor', c.color || '');
+                    setV('ciCapacity', c.capacity || '');
+                    setV('ciImei', c.imei || '');
+                    setV('ciSerial', c.serialNumber || '');
+                    setV('ciSymptoms', c.symptoms || '');
+                    workingImages = Array.isArray(c.images) ? [...c.images] : [];
+                    renderPhotos();
+
+                    if (summaryCard) {
+                        summaryCard.innerHTML = buildClaimSummaryHtml(c);
+                        summaryCard.style.display = 'block';
+                        wireSummaryEditToggle();
+                    }
+                    if (productWrapper) productWrapper.style.display = 'none';
+                    const locInput = document.getElementById('ciStorageLocation');
+                    if (locInput) setTimeout(() => locInput.focus(), 60);
+                };
+
+                if (modeClaimBtn && modeManualBtn && claimPickerBox) {
+                    modeClaimBtn.addEventListener('click', () => {
+                        modeClaimBtn.classList.add('is-active');
+                        modeManualBtn.classList.remove('is-active');
+                        claimPickerBox.style.display = 'block';
+                        if (claimSelect && claimSelect.value && summaryCard && productWrapper) {
+                            summaryCard.style.display = 'block';
+                            productWrapper.style.display = 'none';
+                        }
+                    });
+                    modeManualBtn.addEventListener('click', () => {
+                        modeClaimBtn.classList.remove('is-active');
+                        modeManualBtn.classList.add('is-active');
+                        claimPickerBox.style.display = 'none';
+                        if (summaryCard) summaryCard.style.display = 'none';
+                        if (productWrapper) productWrapper.style.display = 'block';
+                        const refEl = document.getElementById('ciClaimRefId');
+                        if (refEl) refEl.value = '';
+                        if (claimSelect) claimSelect.value = '';
+                    });
+                }
+                if (claimSelect) {
+                    claimSelect.addEventListener('change', () => {
+                        const selected = pendingList.find(x => String(x._id) === String(claimSelect.value));
+                        if (selected) {
+                            fillFromClaim(selected);
+                        } else {
+                            if (summaryCard) summaryCard.style.display = 'none';
+                            if (productWrapper) productWrapper.style.display = 'block';
+                        }
+                    });
+                }
+
+                // Auto-focus storage location when opened directly from a surrendered claim
+                if (hasPrefilledClaim) {
+                    const locInput = document.getElementById('ciStorageLocation');
+                    if (locInput) setTimeout(() => locInput.focus(), 80);
+                }
+            },
+            preConfirm: async () => {
+                if (pendingUploadPromises.length > 0) {
+                    await Promise.all(pendingUploadPromises);
+                }
+                const deviceModel = (document.getElementById('ciDeviceModel') || {}).value?.trim();
+                if (!deviceModel) {
+                    Swal.showValidationMessage('กรุณาระบุรุ่นสินค้า (หรือเลือกเคสลูกค้าสละสิทธิ์ด้านบน)');
+                    return false;
+                }
+                return {
+                    claimRefId: (document.getElementById('ciClaimRefId') || {}).value?.trim() || null,
+                    claimId: (document.getElementById('ciClaimId') || {}).value?.trim() || '',
+                    policyNumber: (document.getElementById('ciPolicyNumber') || {}).value?.trim() || '',
+                    customerName: (document.getElementById('ciCustomerName') || {}).value?.trim() || '',
+                    customerPhone: (document.getElementById('ciCustomerPhone') || {}).value?.trim() || '',
+                    claimShopName: (document.getElementById('ciClaimShopName') || {}).value?.trim() || '',
+                    refundAmount: Number((document.getElementById('ciRefundAmount') || {}).value || 0),
+                    deviceType: (document.getElementById('ciDeviceType') || {}).value?.trim() || '',
+                    deviceModel,
+                    color: (document.getElementById('ciColor') || {}).value?.trim() || '',
+                    capacity: (document.getElementById('ciCapacity') || {}).value?.trim() || '',
+                    imei: (document.getElementById('ciImei') || {}).value?.trim() || '',
+                    serialNumber: (document.getElementById('ciSerial') || {}).value?.trim() || '',
+                    symptoms: (document.getElementById('ciSymptoms') || {}).value?.trim() || '',
+                    conditionNote: (document.getElementById('ciConditionNote') || {}).value?.trim() || '',
+                    accessories: (document.getElementById('ciAccessories') || {}).value?.trim() || '',
+                    storageLocation: (document.getElementById('ciStorageLocation') || {}).value?.trim() || '',
+                    storageShelf: (document.getElementById('ciStorageShelf') || {}).value?.trim() || '',
+                    status: (document.getElementById('ciStatus') || {}).value || 'in_stock',
+                    receivedDate: (document.getElementById('ciReceivedDate') || {}).value || todayStr,
+                    receivedBy: (document.getElementById('ciReceivedBy') || {}).value?.trim() || defaultStaff,
+                    disposalType: (document.getElementById('ciDisposalType') || {}).value?.trim() || '',
+                    disposalRecipient: (document.getElementById('ciDisposalRecipient') || {}).value?.trim() || '',
+                    disposalAmount: Number((document.getElementById('ciDisposalAmount') || {}).value || 0),
+                    disposalDate: (document.getElementById('ciDisposalDate') || {}).value || null,
+                    notes: (document.getElementById('ciNotes') || {}).value?.trim() || '',
+                    images: workingImages,
+                    staffName: defaultStaff || 'Admin'
+                };
+            }
+        });
+
+        if (!formValues) return;
+
+        showLoader(isEdit ? 'กำลังบันทึกการแก้ไข...' : 'กำลังบันทึกรับเครื่องเข้าคลัง...');
+        try {
+            const url = isEdit ? `/api/claim-inventory/${item._id}` : '/api/claim-inventory';
+            const method = isEdit ? 'PUT' : 'POST';
+            const res = await fetch(url, {
+                method,
+                headers: { 'Content-Type': 'application/json', ...(typeof getAuditAuthHeaders === 'function' ? getAuditAuthHeaders() : {}) },
+                body: JSON.stringify(formValues)
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                showAlert('success', isEdit ? 'แก้ไขข้อมูลสินค้าในคลังเรียบร้อยแล้ว' : `รับเครื่องเข้าคลังสำเร็จ (${data.data?.inventoryCode || ''})`);
+                await fetchClaimInventoryData();
+            } else {
+                showAlert('error', data.message || 'ไม่สามารถบันทึกข้อมูลได้');
+            }
+        } catch (err) {
+            console.error('Save claim inventory error:', err);
+            showAlert('error', 'เกิดข้อผิดพลาดในการเชื่อมต่อเซิร์ฟเวอร์');
+        } finally {
+            hideLoader();
+        }
+    }
+
+    window.openEditClaimInventoryModal = async function(id) {
+        let item = claimInventoryItems.find(x => String(x._id) === String(id));
+        if (!item) {
+            try {
+                const res = await fetch(`/api/claim-inventory/${id}`);
+                const data = await res.json();
+                if (data.success) item = data.data;
+            } catch (e) { console.error(e); }
+        }
+        if (!item) { showAlert('error', 'ไม่พบข้อมูลสินค้า'); return; }
+        openClaimInventoryModal({ mode: 'edit', item });
+    };
+
+    window.openMoveClaimInventoryModal = async function(id) {
+        const item = claimInventoryItems.find(x => String(x._id) === String(id));
+        if (!item) { showAlert('error', 'ไม่พบข้อมูลสินค้า'); return; }
+        const locationDatalist = claimInventoryLocations.map(l => `<option value="${escapeHtml(l)}"></option>`).join('');
+        const defaultStaff = (typeof currentUser !== 'undefined' && currentUser && currentUser.staffName) ? currentUser.staffName : 'Admin';
+        const dispDateVal = item.disposalDate ? new Date(item.disposalDate).toISOString().split('T')[0] : new Date().toISOString().split('T')[0];
+
+        const { value: moveValues } = await Swal.fire({
+            width: 580,
+            background: '#ffffff',
+            showCloseButton: true,
+            showCancelButton: true,
+            confirmButtonText: '💾 บันทึกการย้าย / เปลี่ยนสถานะ',
+            cancelButtonText: 'ยกเลิก',
+            focusConfirm: false,
+            buttonsStyling: false,
+            customClass: {
+                popup: 'swal-hq-popup-custom',
+                htmlContainer: 'swal-hq-html-container',
+                actions: 'swal-hq-actions',
+                confirmButton: 'swal-hq-confirm-btn',
+                cancelButton: 'swal-hq-cancel-btn'
+            },
+            html: `
+                <div class="ci-modal-body">
+                    <div class="ci-modal-header">
+                        <div class="ci-modal-header-left">
+                            <div class="ci-modal-header-icon is-amber">🚚</div>
+                            <div>
+                                <div class="ci-modal-title">ย้ายที่อยู่จัดเก็บ / อัปเดตสถานะ</div>
+                                <div class="ci-modal-subtitle"><b>${escapeHtml(item.inventoryCode)}</b> • ${escapeHtml(item.deviceModel)}</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 9px 12px; margin-bottom: 12px; font-size: 0.79rem; color: #475569; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+                        <span>ที่อยู่ปัจจุบัน: <b style="color: #0e7490;">${escapeHtml([item.storageLocation, item.storageShelf].filter(Boolean).join(' / ') || 'ยังไม่ระบุ')}</b></span>
+                        <span>${formatCiStatusBadge(item.status)}</span>
+                    </div>
+
+                    <div style="margin-bottom: 12px;">
+                        <label class="ci-field-label">เลือกสถานะใหม่</label>
+                        ${renderCiStatusPickerHtml('ciMoveStatus', item.status || 'in_stock', 'ciMoveStatusPicker')}
+                    </div>
+
+                    <div class="ci-section-card is-highlight" style="margin-bottom: 12px;">
+                        <div class="ci-grid-loc">
+                            <div>
+                                <label class="ci-field-label">ที่อยู่จัดเก็บใหม่</label>
+                                <input type="text" id="ciMoveLocation" class="ci-input" style="border-color: #14b8a6;" list="ciMoveLocList" value="${escapeHtml(item.storageLocation || '')}" placeholder="เช่น คลังสำนักงานใหญ่">
+                                <datalist id="ciMoveLocList">${locationDatalist}</datalist>
+                            </div>
+                            <div>
+                                <label class="ci-field-label">โซน / ชั้นวาง / กล่อง</label>
+                                <input type="text" id="ciMoveShelf" class="ci-input" value="${escapeHtml(item.storageShelf || '')}" placeholder="เช่น ตู้ B ชั้น 1">
+                            </div>
+                        </div>
+                        ${renderCiQuickLocationChipsHtml('ciQuickLocChipsMove')}
+                    </div>
+
+                    <div id="ciMoveDisposalBox" class="ci-grid-2" style="display: ${(item.status === 'disposed' || item.status === 'repairing_or_parts') ? 'grid' : 'none'}; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 11px; padding: 11px 12px; margin-bottom: 12px;">
+                        <div>
+                            <label class="ci-field-label">รูปแบบการนำออก</label>
+                            <input type="text" id="ciMoveDisposalType" class="ci-input" style="height: 35px; font-size: 0.82rem;" value="${escapeHtml(item.disposalType || '')}" placeholder="เช่น ขายมือสอง / แยกอะไหล่">
+                        </div>
+                        <div>
+                            <label class="ci-field-label">ผู้รับต่อ / ผู้ซื้อ</label>
+                            <input type="text" id="ciMoveDisposalRecipient" class="ci-input" style="height: 35px; font-size: 0.82rem;" value="${escapeHtml(item.disposalRecipient || '')}" placeholder="ชื่อผู้รับ / ร้านค้า">
+                        </div>
+                        <div>
+                            <label class="ci-field-label">มูลค่าจำหน่ายคืน (บาท)</label>
+                            <input type="number" id="ciMoveDisposalAmount" class="ci-input" style="height: 35px; font-size: 0.82rem; font-weight: 700; color: #059669;" value="${Number(item.disposalAmount || 0)}" min="0" step="0.01">
+                        </div>
+                        <div>
+                            <label class="ci-field-label">วันที่ดำเนินการ</label>
+                            <input type="date" id="ciMoveDisposalDate" class="ci-input" style="height: 35px; font-size: 0.82rem;" value="${dispDateVal}">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="ci-field-label">หมายเหตุการย้าย / อัปเดต</label>
+                        <input type="text" id="ciMoveNote" class="ci-input" placeholder="เช่น ย้ายจากสาขาเข้าคลังกลาง, ส่งให้ช่างตรวจแยกอะไหล่">
+                        <div class="ci-quick-chips" id="ciQuickNoteChipsMove">
+                            <span class="ci-quick-chips-label">ข้อความด่วน:</span>
+                            ${CI_QUICK_MOVE_NOTES.map(n => `<button type="button" class="ci-quick-chip" data-ci-note="${escapeHtml(n)}">${escapeHtml(n)}</button>`).join('')}
+                        </div>
+                    </div>
+                </div>
+            `,
+            didOpen: () => {
+                const box = document.getElementById('ciMoveDisposalBox');
+                bindCiStatusPicker('ciMoveStatusPicker', 'ciMoveStatus', (v) => {
+                    if (box) box.style.display = (v === 'disposed' || v === 'repairing_or_parts') ? 'grid' : 'none';
+                });
+                bindCiQuickLocationChips('ciQuickLocChipsMove', 'ciMoveLocation');
+
+                const noteChips = document.getElementById('ciQuickNoteChipsMove');
+                const noteInput = document.getElementById('ciMoveNote');
+                if (noteChips && noteInput) {
+                    noteChips.querySelectorAll('[data-ci-note]').forEach(chip => {
+                        chip.addEventListener('click', () => {
+                            noteInput.value = chip.getAttribute('data-ci-note') || '';
+                            noteInput.focus();
+                        });
+                    });
+                }
+
+                // If storage location was empty, focus location input immediately
+                if (!item.storageLocation) {
+                    const locEl = document.getElementById('ciMoveLocation');
+                    if (locEl) setTimeout(() => locEl.focus(), 60);
+                }
+            },
+            preConfirm: () => ({
+                status: (document.getElementById('ciMoveStatus') || {}).value || item.status,
+                storageLocation: (document.getElementById('ciMoveLocation') || {}).value?.trim() || '',
+                storageShelf: (document.getElementById('ciMoveShelf') || {}).value?.trim() || '',
+                disposalType: (document.getElementById('ciMoveDisposalType') || {}).value?.trim() || '',
+                disposalRecipient: (document.getElementById('ciMoveDisposalRecipient') || {}).value?.trim() || '',
+                disposalAmount: Number((document.getElementById('ciMoveDisposalAmount') || {}).value || 0),
+                disposalDate: (document.getElementById('ciMoveDisposalDate') || {}).value || null,
+                movementNote: (document.getElementById('ciMoveNote') || {}).value?.trim() || '',
+                staffName: defaultStaff
+            })
+        });
+
+        if (!moveValues) return;
+
+        showLoader('กำลังบันทึกการอัปเดต...');
+        try {
+            const res = await fetch(`/api/claim-inventory/${id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', ...(typeof getAuditAuthHeaders === 'function' ? getAuditAuthHeaders() : {}) },
+                body: JSON.stringify(moveValues)
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                showAlert('success', 'อัปเดตที่อยู่จัดเก็บและสถานะเรียบร้อยแล้ว');
+                await fetchClaimInventoryData();
+            } else {
+                showAlert('error', data.message || 'ไม่สามารถอัปเดตได้');
+            }
+        } catch (err) {
+            console.error('Move claim inventory error:', err);
+            showAlert('error', 'เกิดข้อผิดพลาดในการบันทึกข้อมูล');
+        } finally {
+            hideLoader();
+        }
+    };
+
+    window.openClaimInventoryDetailModal = async function(id) {
+        let item = claimInventoryItems.find(x => String(x._id) === String(id));
+        if (!item) {
+            try {
+                const res = await fetch(`/api/claim-inventory/${id}`);
+                const data = await res.json();
+                if (data.success) item = data.data;
+            } catch (e) { console.error(e); }
+        }
+        if (!item) { showAlert('error', 'ไม่พบข้อมูลสินค้า'); return; }
+
+        const recDate = item.receivedDate ? new Date(item.receivedDate).toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' }) : '-';
+        const history = Array.isArray(item.movementHistory) ? [...item.movementHistory].reverse() : [];
+        const imgs = Array.isArray(item.images) ? item.images : [];
+        const currentStepIdx = (CI_STATUS_META[item.status] && typeof CI_STATUS_META[item.status].stepIdx === 'number')
+            ? CI_STATUS_META[item.status].stepIdx
+            : 1;
+
+        const stepperHtml = `
+            <div class="ci-stepper">
+                ${CI_STATUS_ORDER.map((st, idx) => {
+                    const m = CI_STATUS_META[st];
+                    const stateCls = idx < currentStepIdx ? 'is-done' : (idx === currentStepIdx ? 'is-current' : '');
+                    return `
+                        <div class="ci-step ${stateCls}">
+                            <div class="ci-step-dot">${idx < currentStepIdx ? '✓' : m.icon}</div>
+                            <div class="ci-step-label">${escapeHtml(m.shortLabel)}</div>
+                        </div>
+                    `;
+                }).join('')}
+            </div>
+        `;
+
+        const historyHtml = history.length === 0
+            ? `<div style="text-align: center; padding: 14px; color: #94a3b8; font-size: 0.8rem;">ยังไม่มีประวัติการเคลื่อนไหว</div>`
+            : history.map(h => {
+                const dStr = h.date ? new Date(h.date).toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-';
+                const fromSt = h.fromStatus ? (CI_STATUS_META[h.fromStatus]?.label || h.fromStatus) : '';
+                const toSt = h.toStatus ? (CI_STATUS_META[h.toStatus]?.label || h.toStatus) : '';
+                return `
+                    <div class="ci-history-row">
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+                            <strong style="color: #0f172a;">${escapeHtml(h.action || 'อัปเดต')}</strong>
+                            <span style="font-size: 0.72rem; color: #64748b;">${dStr} • โดย ${escapeHtml(h.recordedBy || '-')}</span>
+                        </div>
+                        ${(h.fromLocation || h.toLocation) ? `<div style="margin-top: 3px; color: #0e7490;">📍 ${escapeHtml(h.fromLocation || '-')} → <b>${escapeHtml(h.toLocation || '-')}</b></div>` : ''}
+                        ${(fromSt && toSt && fromSt !== toSt) ? `<div style="margin-top: 2px; color: #4338ca;">สถานะ: ${escapeHtml(fromSt)} → <b>${escapeHtml(toSt)}</b></div>` : ''}
+                        ${h.note ? `<div style="margin-top: 2px; color: #475569;">หมายเหตุ: ${escapeHtml(h.note)}</div>` : ''}
+                    </div>
+                `;
+            }).join('');
+
+        await Swal.fire({
+            width: 700,
+            background: '#ffffff',
+            showCloseButton: true,
+            showConfirmButton: false,
+            customClass: { popup: 'swal-hq-popup-custom', htmlContainer: 'swal-hq-html-container' },
+            html: `
+                <div class="ci-modal-body">
+                    <div class="ci-modal-header">
+                        <div class="ci-modal-header-left">
+                            <div class="ci-modal-header-icon">📱</div>
+                            <div>
+                                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                    <span style="font-family: monospace; font-weight: 800; font-size: 0.82rem; color: #0e7490; background: #ecfeff; border: 1px solid #a5f3fc; padding: 2px 8px; border-radius: 6px;">${escapeHtml(item.inventoryCode)}</span>
+                                    <span class="ci-modal-title">${escapeHtml(item.deviceModel)}</span>
+                                </div>
+                                <div class="ci-modal-subtitle">รับเข้าคลังวันที่ ${recDate} • ผู้รับ: ${escapeHtml(item.receivedBy || item.recordedBy || '-')}</div>
+                            </div>
+                        </div>
+                        <div>${formatCiStatusBadge(item.status)}</div>
+                    </div>
+
+                    ${stepperHtml}
+
+                    <div class="ci-detail-grid">
+                        <div class="ci-detail-card">
+                            <div style="font-weight: 800; color: #0f172a; margin-bottom: 7px;">📱 ข้อมูลตัวเครื่อง</div>
+                            <div>ประเภท: <b>${escapeHtml(item.deviceType || '-')}</b> • สี: <b>${escapeHtml(item.color || '-')}</b> • ความจุ: <b>${escapeHtml(item.capacity || '-')}</b></div>
+                            <div style="margin-top: 5px; display: flex; flex-wrap: wrap; gap: 6px;">
+                                ${item.imei ? `<button type="button" class="ci-copy-chip" data-ci-copy="${escapeHtml(item.imei)}" data-ci-copy-label="IMEI" title="คลิกเพื่อคัดลอก IMEI">IMEI: ${escapeHtml(item.imei)} 📋</button>` : `<span style="color:#94a3b8; font-size: 0.76rem;">IMEI: -</span>`}
+                                ${item.serialNumber ? `<button type="button" class="ci-copy-chip" data-ci-copy="${escapeHtml(item.serialNumber)}" data-ci-copy-label="Serial Number" title="คลิกเพื่อคัดลอก S/N">S/N: ${escapeHtml(item.serialNumber)} 📋</button>` : `<span style="color:#94a3b8; font-size: 0.76rem;">S/N: -</span>`}
+                            </div>
+                            <div style="margin-top: 6px;">อาการเสีย: <span style="color: #be123c; font-weight: 600;">${escapeHtml(item.symptoms || '-')}</span></div>
+                            <div>สภาพเครื่อง: <b>${escapeHtml(item.conditionNote || '-')}</b></div>
+                            <div>อุปกรณ์เสริม: ${escapeHtml(item.accessories || '-')}</div>
+                        </div>
+
+                        <div class="ci-detail-card is-teal">
+                            <div style="font-weight: 800; color: #0e7490; margin-bottom: 7px;">📍 ที่อยู่จัดเก็บ & อ้างอิงเคลม</div>
+                            <div>ที่อยู่จัดเก็บ: <b style="color: #0e7490;">${escapeHtml(item.storageLocation || 'ยังไม่ระบุ')}</b></div>
+                            <div>โซน / ชั้น / กล่อง: <b>${escapeHtml(item.storageShelf || '-')}</b></div>
+                            <div style="margin-top: 7px; padding-top: 7px; border-top: 1px dashed #67e8f9;">
+                                <div>รหัสเคลม: <b>${escapeHtml(item.claimId || '-')}</b> ${item.policyNumber ? `(${escapeHtml(item.policyNumber)})` : ''}</div>
+                                <div>ลูกค้าเดิม: <b>${escapeHtml(item.customerName || '-')}</b> ${item.customerPhone ? `(${escapeHtml(item.customerPhone)})` : ''}</div>
+                                <div>ยอดคืนเงินลูกค้า: <b style="color: #dc2626;">${formatNumber(item.refundAmount || 0)} ฿</b></div>
+                            </div>
+                            ${(item.disposalType || item.disposalAmount > 0 || item.disposalRecipient) ? `
+                            <div style="margin-top: 7px; padding-top: 7px; border-top: 1px dashed #67e8f9; color: #065f46;">
+                                <div>จัดการต่อ: <b>${escapeHtml(item.disposalType || '-')}</b> ${item.disposalRecipient ? `(${escapeHtml(item.disposalRecipient)})` : ''}</div>
+                                ${item.disposalAmount > 0 ? `<div>มูลค่าจำหน่ายคืน: <b>${formatNumber(item.disposalAmount)} ฿</b></div>` : ''}
+                            </div>
+                            ` : ''}
+                        </div>
+                    </div>
+
+                    ${item.notes ? `
+                    <div class="ci-detail-note-box">
+                        <b>📝 หมายเหตุ:</b> ${escapeHtml(item.notes)}
+                    </div>
+                    ` : ''}
+
+                    ${imgs.length > 0 ? `
+                    <div style="margin-bottom: 12px;">
+                        <div style="font-size: 0.82rem; font-weight: 800; color: #334155; margin-bottom: 6px;">📷 รูปภาพ (${imgs.length} รูป)</div>
+                        <div class="ci-detail-gallery">
+                            ${imgs.map(u => `<img src="${escapeHtml(u)}" onclick="window.open('${escapeHtml(u)}','_blank')" title="คลิกเพื่อดูขนาดเต็ม">`).join('')}
+                        </div>
+                    </div>
+                    ` : ''}
+
+                    <div style="margin-bottom: 14px;">
+                        <div style="font-size: 0.82rem; font-weight: 800; color: #334155; margin-bottom: 7px;">🕒 ประวัติการย้ายที่เก็บ / เปลี่ยนสถานะ (${history.length} รายการ)</div>
+                        <div class="ci-history-timeline">${historyHtml}</div>
+                    </div>
+
+                    <div class="ci-modal-footer-bar">
+                        <div style="display: flex; gap: 7px; flex-wrap: wrap;">
+                            <button type="button" class="ci-footer-btn is-amber" onclick="Swal.close(); window.openMoveClaimInventoryModal('${item._id}')">🚚 ย้ายที่เก็บ / เปลี่ยนสถานะ</button>
+                            <button type="button" class="ci-footer-btn is-sky" onclick="Swal.close(); window.openEditClaimInventoryModal('${item._id}')">✏️ แก้ไขข้อมูล</button>
+                        </div>
+                        <button type="button" class="ci-footer-btn is-dark" onclick="Swal.close()">ปิด</button>
+                    </div>
+                </div>
+            `,
+            didOpen: (popup) => {
+                popup.querySelectorAll('[data-ci-copy]').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        window.copyCiText(btn.getAttribute('data-ci-copy'), btn.getAttribute('data-ci-copy-label') || 'ข้อมูล');
+                    });
+                });
+            }
+        });
+    };
+
+    window.deleteClaimInventory = async function(id) {
+        const item = claimInventoryItems.find(x => String(x._id) === String(id));
+        const label = item ? `${item.inventoryCode} (${item.deviceModel})` : '';
+        const extraHint = item && item.claimRefId
+            ? '\n(เคสเคลมที่เชื่อมโยงไว้จะกลับไปแสดงในรายการรอรับเข้าคลังอีกครั้ง)'
+            : '';
+
+        const result = await Swal.fire({
+            title: 'ยืนยันการลบรายการคลังสินค้าเคลม?',
+            text: `คุณต้องการลบรายการ ${label} ใช่หรือไม่?${extraHint}`,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#ef4444',
+            cancelButtonColor: '#64748b',
+            confirmButtonText: 'ใช่, ลบรายการนี้',
+            cancelButtonText: 'ยกเลิก'
+        });
+        if (!result.isConfirmed) return;
+
+        showLoader('กำลังลบรายการ...');
+        try {
+            const res = await fetch(`/api/claim-inventory/${id}`, {
+                method: 'DELETE',
+                headers: typeof getAuditAuthHeaders === 'function' ? getAuditAuthHeaders() : {}
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                showAlert('success', 'ลบรายการออกจากคลังสินค้าเคลมเรียบร้อยแล้ว');
+                await fetchClaimInventoryData();
+            } else {
+                showAlert('error', data.message || 'ลบไม่สำเร็จ');
+            }
+        } catch (err) {
+            console.error('Delete claim inventory error:', err);
+            showAlert('error', 'เกิดข้อผิดพลาดในการเชื่อมต่อเซิร์ฟเวอร์');
+        } finally {
+            hideLoader();
+        }
+    };
+
+    async function exportClaimInventoryExcel() {
+        showLoader('กำลังสร้างไฟล์ Excel...');
+        try {
+            const params = buildClaimInventoryFilterParams();
+            const qs = params.toString() ? `?${params.toString()}` : '';
+            const res = await fetch(`/api/claim-inventory/export/excel${qs}`);
+            if (!res.ok) throw new Error('Export ไม่สำเร็จ');
+            const blob = await res.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `claim_inventory_${new Date().toISOString().split('T')[0]}.xlsx`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            window.URL.revokeObjectURL(url);
+        } catch (err) {
+            console.error('exportClaimInventoryExcel error:', err);
+            showAlert('error', 'ไม่สามารถส่งออกไฟล์ Excel ได้');
+        } finally {
+            hideLoader();
+        }
+    }
+
+    window.initClaimInventoryView = initClaimInventoryView;
+    window.updateClaimInventoryPendingBadge = updateClaimInventoryPendingBadge;
 
 });
 
